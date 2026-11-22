@@ -31,6 +31,21 @@ test('the scene color is sent again after the calibration wizard closes', async 
   h.ambilight().stop()
 })
 
+test('the calibration wizard ends after the five channel colors', async () => {
+  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false } })
+  await startSync(h)
+  h.elements['open-calibration-wizard'].click()
+  assert.equal(h.elements['wizard-progress'].textContent, 'wizard.progress')
+
+  for (let step = 0; step < 4; step++) {
+    h.elements['wizard-next'].click()
+  }
+  assert.equal(h.elements['wizard-next'].textContent, 'wizard.finish')
+  h.elements['wizard-next'].click()
+  assert.equal(h.elements['calibration-wizard'].open, false)
+  h.ambilight().stop()
+})
+
 test('a temporarily missing display does not overwrite the preferred screen', async () => {
   const h = makeHarness({ cfg: { screen: 'screen:1:0' } })
   await sleep(30)

@@ -102,6 +102,7 @@ function makeHarness(options = {}) {
       log.brightness.push(level)
       return true
     },
+    restoreState() {},
     onConnectionChange(cb) { harness.connectionCb = cb; cb(true, 'connected') },
     setAmbilightRunning(running) { log.stateRunning.push(running) },
   }
@@ -134,6 +135,8 @@ function makeHarness(options = {}) {
     setScreen: (id) => harness.setScreenCalls.push(id),
     onDisplayChange: (cb) => { harness.displayChange = cb },
     onResume: (cb) => { harness.resume = cb },
+    onLock: (cb) => { harness.lock = cb },
+    onUnlock: (cb) => { harness.unlock = cb },
   }
 
   const context = vm.createContext(sandbox)

@@ -32,7 +32,7 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="power.title">Power</div>
-              <div class="d" data-i18n="power.description">Turn the lamp on or off</div>
+              <div class="d" data-i18n="power.description">Shows the last command sent; the lamp doesn’t report its own status.</div>
             </div>
             <div
               class="ctl"><span class="badge" id="powerState">Unknown</span><button id="on" disabled data-i18n="power.on">On</button><button id="off" disabled data-i18n="power.off">Off</button></div>
@@ -40,7 +40,7 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="brightness.title">Brightness</div>
-              <div class="d" data-i18n="brightness.description">Lamp output level</div>
+              <div class="d" data-i18n="brightness.description">Lamp brightness.</div>
             </div>
             <div
               class="ctl"><input type="range" id="bright" min="0" max="100" value="100" disabled><span class="val" id="bv">100</span></div>
@@ -49,11 +49,11 @@
           <div class="card">
             <div class="wheelrow">
               <canvas id="wheel" width="260" height="260" tabindex="0" data-i18n-attr="aria-label:color.wheelLabel"
-                aria-label="Color wheel: drag to choose hue and saturation"></canvas>
+                aria-label="Color wheel. Drag or use the arrow keys."></canvas>
               <div
                 class="hexcol"><div class="chip" id="chip"></div><input type="text" id="hex" value="#FFFFFF" maxlength="7" data-i18n-attr="aria-label:color.hexLabel" aria-label="Hex color" disabled></div>
             </div>
-            <p id="effect-color-note" class="d effect-color-note" role="status" aria-live="polite" data-i18n="effects.colorDisabled" hidden>The color picker is disabled while an effect is playing.</p>
+            <p id="effect-color-note" class="d effect-color-note" role="status" aria-live="polite" data-i18n="effects.colorDisabled" hidden>Stop the effect to pick a color.</p>
           </div>
         </section>
 
@@ -64,7 +64,7 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="effects.speed">Effect speed</div>
-              <div class="d" data-i18n="effects.speedDescription">How fast the effect runs</div>
+              <div class="d" data-i18n="effects.speedDescription">Effect playback speed.</div>
             </div>
             <div
               class="ctl"><input type="range" id="speed" min="0" max="100" value="50" disabled><span class="val" id="sv">50</span></div>
@@ -90,17 +90,17 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="music.sync">Music sync</div>
-              <div class="d" data-i18n="music.description">Lights follow sound from the lamp's built-in microphone</div>
+              <div class="d" data-i18n="music.description">The lamp reacts to sound through its built-in microphone.</div>
             </div>
             <div
               class="ctl"><span class="badge" id="micState">Unknown</span><button id="micOn" class="accent needs mic" disabled data-i18n="music.start">Start</button><button id="micOff" class="needs mic" disabled data-i18n="music.stop">Stop</button></div>
           </div>
           <div
-            class="card sc"><div><div class="t" data-i18n="music.mode">Mode</div><div class="d" data-i18n="music.modeDescription">How the lamp reacts to sound</div></div><select id="eq" class="needs mic" disabled></select></div>
+            class="card sc"><div><div class="t" data-i18n="music.mode">Mode</div><div class="d" data-i18n="music.modeDescription">How the lamp reacts to sound.</div></div><select id="eq" class="needs mic" disabled></select></div>
           <div class="card sc">
             <div>
               <div class="t" data-i18n="music.sensitivity">Sensitivity</div>
-              <div class="d" data-i18n="music.sensitivityDescription">Higher reacts to quieter sounds</div>
+              <div class="d" data-i18n="music.sensitivityDescription">Higher sensitivity reacts to quieter sounds.</div>
             </div>
             <div
               class="ctl"><input type="range" id="sens" class="needs mic" min="0" max="100" value="50" disabled><span class="val" id="mv">50</span></div>
@@ -133,14 +133,14 @@
           <div class="card sc">
             <div>
               <div class="t" data-ambi-i18n="capture.ignoreBars">Ignore black bars</div>
-              <div class="d" data-ambi-i18n="capture.ignoreBarsDescription">Leave black letterbox and pillarbox bars out when working out the screen color.</div>
+              <div class="d" data-ambi-i18n="capture.ignoreBarsDescription">Exclude black bars around the picture.</div>
             </div>
             <input type="checkbox" id="ambi-bars" aria-label="Ignore black bars" data-ambi-i18n-aria-label="capture.ignoreBarsAria">
           </div>
           <div class="card sc">
             <div>
               <div class="t" data-ambi-i18n="capture.dominant">Favor dominant colors</div>
-              <div class="d" data-ambi-i18n="capture.dominantDescription">Gives vivid areas more weight than gray ones, so the lamp avoids a muddy average of the whole screen.</div>
+              <div class="d" data-ambi-i18n="capture.dominantDescription">Favor strong colors over gray areas.</div>
             </div>
             <input type="checkbox" id="ambi-dominant" aria-label="Favor dominant colors" data-ambi-i18n-aria-label="capture.dominant">
           </div>
@@ -152,42 +152,42 @@
               <button id="ambi-reset-calibration" type="button" data-ambi-i18n="button.reset">Reset</button>
             </div>
           </div>
-          <p class="d ambi-hint" data-ambi-i18n="calibration.description">Adjust the lamp until it matches the preview. The preview itself stays the same.</p>
+          <p class="d ambi-hint" data-ambi-i18n="calibration.description">Match the lamp to the preview.</p>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.red">Red output</div><div class="d" data-ambi-i18n="calibration.redDescription">At 0%, red is off; at 100%, it is unchanged.</div></div>
+            <div><div class="t" data-ambi-i18n="calibration.red">Red</div><div class="d" data-ambi-i18n="calibration.redDescription">Lower if the lamp looks too red.</div></div>
             <div class="ctl"><input type="range" id="ambi-cal-red" min="0" max="100" aria-label="Red color calibration" data-ambi-i18n-aria-label="calibration.redAria"><output for="ambi-cal-red"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.green">Green output</div><div class="d" data-ambi-i18n="calibration.greenDescription">At 0%, green is off; at 100%, it is unchanged.</div></div>
+            <div><div class="t" data-ambi-i18n="calibration.green">Green</div><div class="d" data-ambi-i18n="calibration.greenDescription">Lower if the lamp looks too green.</div></div>
             <div class="ctl"><input type="range" id="ambi-cal-green" min="0" max="100" aria-label="Green color calibration" data-ambi-i18n-aria-label="calibration.greenAria"><output for="ambi-cal-green"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.blue">Blue output</div><div class="d" data-ambi-i18n="calibration.blueDescription">At 0%, blue is off; at 100%, it is unchanged.</div></div>
+            <div><div class="t" data-ambi-i18n="calibration.blue">Blue</div><div class="d" data-ambi-i18n="calibration.blueDescription">Lower if the lamp looks too blue.</div></div>
             <div class="ctl"><input type="range" id="ambi-cal-blue" min="0" max="100" aria-label="Blue color calibration" data-ambi-i18n-aria-label="calibration.blueAria"><output for="ambi-cal-blue"></output></div>
           </div>
 
           <div class="ambi-section-heading">
-            <h2 data-ambi-i18n="section.response">Response</h2>
+            <h2 data-ambi-i18n="section.response">Sync settings</h2>
             <button id="ambi-reset-response" type="button" data-ambi-i18n="response.reset">Reset</button>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.fps">Updates per second</div><div class="d" data-ambi-i18n="response.fpsDescription">More frequent updates make Ambilight respond faster, but use more CPU and Bluetooth bandwidth.</div></div>
+            <div><div class="t" data-ambi-i18n="response.fps">Updates per second</div><div class="d" data-ambi-i18n="response.fpsDescription">Higher values make sync more responsive but use more CPU and Bluetooth.</div></div>
             <div class="ctl"><input type="range" id="ambi-fps" min="1" max="30" aria-label="Updates per second" data-ambi-i18n-aria-label="response.fpsAria"><output for="ambi-fps"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.smoothing">Smoothing</div><div class="d" data-ambi-i18n="response.smoothingDescription">Higher values smooth color changes more, but make the lamp respond more slowly.</div></div>
+            <div><div class="t" data-ambi-i18n="response.smoothing">Smoothing</div><div class="d" data-ambi-i18n="response.smoothingDescription">Higher values smooth color changes but slow the response.</div></div>
             <div class="ctl"><input type="range" id="ambi-smooth" min="0" max="100" aria-label="Smoothing" data-ambi-i18n-aria-label="response.smoothingAria"><output for="ambi-smooth"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.vividness">Vividness</div><div class="d" data-ambi-i18n="response.vividnessDescription">Increase this for more vivid colors; lower it for a more natural look.</div></div>
+            <div><div class="t" data-ambi-i18n="response.vividness">Color intensity</div><div class="d" data-ambi-i18n="response.vividnessDescription">Higher values make colors more vivid; lower values look more natural.</div></div>
             <div class="ctl"><input type="range" id="ambi-vivid" min="0" max="100" aria-label="Vividness" data-ambi-i18n-aria-label="response.vividnessAria"><output for="ambi-vivid"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.brightness">Brightness</div><div class="d" data-ambi-i18n="response.brightnessDescription">Limits the lamp brightness. The preview stays the same.</div></div>
+            <div><div class="t" data-ambi-i18n="response.brightness">Maximum brightness</div><div class="d" data-ambi-i18n="response.brightnessDescription">Sets the lamp’s maximum brightness.</div></div>
             <div class="ctl"><input type="range" id="ambi-bright" min="0" max="100" aria-label="Maximum brightness" data-ambi-i18n-aria-label="response.brightnessAria"><output for="ambi-bright"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.minLevel">Minimum brightness</div><div class="d" data-ambi-i18n="response.minLevelDescription">The lamp cannot show correct colors below about 15% brightness: white turns yellow or orange. So in dark scenes the lamp is held at this minimum and never turns fully off. Lower values show wrong colors.</div></div>
+            <div><div class="t" data-ambi-i18n="response.minLevel">Minimum brightness</div><div class="d" data-ambi-i18n="response.minLevelDescription">Below about 15%, colors shift (white turns yellow), so the lamp stays at this minimum in dark scenes.</div></div>
             <div class="ctl"><input type="range" id="ambi-minLevel" min="0" max="100" aria-label="Minimum brightness" data-ambi-i18n-aria-label="response.minLevel"><output for="ambi-minLevel"></output></div>
           </div>
         </section>
@@ -204,14 +204,14 @@
           <label class="card sc setting-toggle">
             <div>
               <div class="t" data-i18n="settings.trayTitle">Keep running in the system tray</div>
-              <div class="d" data-i18n="settings.trayDescription">Closing the window keeps the app running in the system tray. Use the tray menu to reopen it, disconnect the lamp, or quit.</div>
+              <div class="d" data-i18n="settings.trayDescription">Closing the window keeps the app running in the tray.</div>
             </div>
             <input id="keepInTray" type="checkbox" data-i18n-attr="aria-label:settings.trayTitle" aria-label="Keep in tray">
           </label>
           <label class="card sc setting-toggle">
             <div>
-              <div class="t" data-i18n="settings.autoConnectTitle">Automatically reconnect to the last lamp</div>
-              <div class="d" data-i18n="settings.autoConnectDescription">The app tries to reconnect at startup and after an unexpected disconnection. Connect to the lamp once so the app can remember it.</div>
+              <div class="t" data-i18n="settings.autoConnectTitle">Automatically reconnect to the last connected lamp</div>
+              <div class="d" data-i18n="settings.autoConnectDescription">Reconnect at startup and after disconnections. Ambilight resumes if it was active. Connect once to save the lamp.</div>
             </div>
             <input id="autoConnect" type="checkbox" data-i18n-attr="aria-label:settings.autoConnectTitle" aria-label="Automatically reconnect to the last lamp">
           </label>
@@ -220,23 +220,20 @@
     </div>
     <dialog id="ambi-calibration-wizard" aria-labelledby="ambi-wizard-title">
       <h2 id="ambi-wizard-title" data-ambi-i18n="wizard.title">Color calibration wizard</h2>
-      <p class="d" data-ambi-i18n="wizard.intro">Sync pauses during the test and resumes when you close the wizard.</p>
+      <p class="d" data-ambi-i18n="wizard.intro">Sync is paused during calibration.</p>
       <p id="ambi-wizard-status" class="wizard-status" role="status" aria-live="polite"></p>
       <p id="ambi-wizard-progress" class="d" aria-live="polite"></p>
       <h3 id="ambi-wizard-step-title"></h3>
       <p id="ambi-wizard-step-description" class="d"></p>
       <div class="wizard-swatches">
-        <div><span class="d" data-ambi-i18n="wizard.reference">Reference color</span><div id="ambi-wizard-reference" class="wizard-swatch" role="img"></div><output id="ambi-wizard-reference-value"></output></div>
-        <div><span class="d" data-ambi-i18n="wizard.sent">Color sent to lamp</span><div id="ambi-wizard-sent" class="wizard-swatch" role="img"></div><output id="ambi-wizard-sent-value"></output></div>
+        <div><span class="d" data-ambi-i18n="wizard.reference">Reference</span><div id="ambi-wizard-reference" class="wizard-swatch" role="img"></div><output id="ambi-wizard-reference-value"></output></div>
+        <div><span class="d" data-ambi-i18n="wizard.sent">Sent to lamp</span><div id="ambi-wizard-sent" class="wizard-swatch" role="img"></div><output id="ambi-wizard-sent-value"></output></div>
       </div>
-      <p id="ambi-wizard-hint" class="d" data-ambi-i18n="wizard.adjustHint">Adjust the channel controls until the lamp looks as close as possible to the reference.</p>
+      <p id="ambi-wizard-hint" class="d" data-ambi-i18n="wizard.adjustHint">Match the lamp to the reference.</p>
       <div id="ambi-wizard-channels" class="wizard-calibration">
-        <label for="ambi-wizard-cal-red" data-ambi-i18n="calibration.red">Red output</label><div class="ctl"><input type="range" id="ambi-wizard-cal-red" min="0" max="100"><output for="ambi-wizard-cal-red"></output></div>
-        <label for="ambi-wizard-cal-green" data-ambi-i18n="calibration.green">Green output</label><div class="ctl"><input type="range" id="ambi-wizard-cal-green" min="0" max="100"><output for="ambi-wizard-cal-green"></output></div>
-        <label for="ambi-wizard-cal-blue" data-ambi-i18n="calibration.blue">Blue output</label><div class="ctl"><input type="range" id="ambi-wizard-cal-blue" min="0" max="100"><output for="ambi-wizard-cal-blue"></output></div>
-      </div>
-      <div id="ambi-wizard-minimum" class="wizard-calibration" hidden>
-        <label for="ambi-wizard-minLevel" data-ambi-i18n="response.minLevel">Minimum brightness</label><div class="ctl"><input type="range" id="ambi-wizard-minLevel" min="0" max="100"><output for="ambi-wizard-minLevel"></output></div>
+        <label for="ambi-wizard-cal-red" data-ambi-i18n="calibration.red">Red</label><div class="ctl"><input type="range" id="ambi-wizard-cal-red" min="0" max="100"><output for="ambi-wizard-cal-red"></output></div>
+        <label for="ambi-wizard-cal-green" data-ambi-i18n="calibration.green">Green</label><div class="ctl"><input type="range" id="ambi-wizard-cal-green" min="0" max="100"><output for="ambi-wizard-cal-green"></output></div>
+        <label for="ambi-wizard-cal-blue" data-ambi-i18n="calibration.blue">Blue</label><div class="ctl"><input type="range" id="ambi-wizard-cal-blue" min="0" max="100"><output for="ambi-wizard-cal-blue"></output></div>
       </div>
       <div class="wizard-actions"><button id="ambi-wizard-cancel" type="button" data-ambi-i18n="wizard.cancel">Cancel</button><div><button id="ambi-wizard-previous" type="button" data-ambi-i18n="wizard.previous">Previous</button><button id="ambi-wizard-next" class="accent" type="button" data-ambi-i18n="wizard.next">Next</button></div></div>
     </dialog>
