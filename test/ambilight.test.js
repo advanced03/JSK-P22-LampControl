@@ -10,8 +10,8 @@ async function startSync(h) {
   await sleep(150)
 }
 
-test('sync raises the hardware brightness cap and restores the main brightness when stopped', async () => {
-  const h = makeHarness({ cfg: { allowTurnOff: false, fps: 30, smooth: 0 }, scene: [0, 0, 0] })
+test('dynamic sync raises the hardware brightness cap and restores the main brightness when stopped', async () => {
+  const h = makeHarness({ cfg: { dynamicBrightness: true, fps: 30, smooth: 0 }, scene: [0, 0, 0] })
   await startSync(h)
   assert.equal(h.lamp.hardwareBrightness, 100)
   h.ambilight().stop()
@@ -20,15 +20,30 @@ test('sync raises the hardware brightness cap and restores the main brightness w
   assert.equal(h.log.brightness.at(-1), h.lamp.brightness)
 })
 
-test('sync can reach its configured maximum when the main brightness is lower', async () => {
+test('fixed sync follows the main brightness while keeping scene colors vivid', async () => {
   const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false }, scene: [255, 255, 255] })
   h.lamp.brightness = 25
   await startSync(h)
-  assert.equal(h.lamp.hardwareBrightness, 100)
+  assert.equal(h.lamp.hardwareBrightness, 25)
   assert.equal(Math.max(...h.log.colors.at(-1).rgb), 255)
   h.ambilight().stop()
   await sleep(50)
   assert.equal(h.lamp.hardwareBrightness, 25)
+})
+
+test('turning on dynamic brightness reveals its limits and raises the hardware cap', async () => {
+  const h = makeHarness({ cfg: { fps: 30 } })
+  await startSync(h)
+  const toggle = h.elements.dynamicBrightness
+  assert.equal(h.elements['dynamic-controls'].hidden, true)
+  toggle.checked = true
+  toggle.emit('input')
+  assert.equal(h.elements['dynamic-controls'].hidden, false)
+  assert.equal(JSON.parse(h.storage.get('cfg')).dynamicBrightness, true)
+  assert.equal(h.lamp.hardwareBrightness, 100)
+  h.ambilight().stop()
+  await sleep(50)
+  assert.equal(h.lamp.hardwareBrightness, h.lamp.brightness)
 })
 
 test('the scene color is sent again after the calibration wizard closes', async () => {

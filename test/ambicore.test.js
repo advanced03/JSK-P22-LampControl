@@ -55,7 +55,7 @@ test('a very dark scene with bar detection on is not forced to black', () => {
 
 test('dominant colors: small accent barely tints a gray screen, large vivid area wins', () => {
   const accent = frame((x, y) => (x < 30 && y < 10 ? [217, 119, 87] : [38, 37, 34]))
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dominant: true }
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dominant: true, dynamicBrightness: true }
   assert.ok(spread(core.createEngine().step(accent, W, H, settings, 0.05).output) <= 2)
   const mostly = frame((x) => (x < 100 ? [220, 30, 30] : [120, 120, 120]))
   const plain = core.frameColor(mostly, W, H, {})
@@ -70,7 +70,7 @@ test('gray and black scenes never produce a color tint, also while fading', () =
 
 test('smoothing is gradual, scales with the setting, and 0 is instant', () => {
   const step = (smooth) => {
-    const out = simulate([[[200, 200, 200], 3], [[0, 0, 0], 3]], { smooth })
+    const out = simulate([[[200, 200, 200], 3], [[0, 0, 0], 3]], { smooth, dynamicBrightness: true })
     let largest = 0
     for (let i = 1; i < out.length; i++) largest = Math.max(largest, Math.abs(out[i][0] - out[i - 1][0]))
     return largest
@@ -83,35 +83,36 @@ test('smoothing is gradual, scales with the setting, and 0 is instant', () => {
 
 test('the lamp is never sent anything dimmer than the minimum brightness (default 15%)', () => {
   assert.equal(core.SETTINGS_DEFAULTS.minLevel, 15)
-  const out = simulate([[[0, 0, 0], 2], [[3, 3, 3], 2], [[100, 100, 100], 1], [[0, 0, 0], 3]])
+  const out = simulate([[[0, 0, 0], 2], [[3, 3, 3], 2], [[100, 100, 100], 1], [[0, 0, 0], 3]], { dynamicBrightness: true })
   for (const rgb of out) assert.ok(Math.max(...rgb) >= core.MIN_OUTPUT_LEVEL, `too dim: ${rgb}`)
   const black = out[out.length - 1]
   assert.ok(spread(black) <= 1, 'black becomes a neutral dim white')
-  const higher = simulate([[[0, 0, 0], 2]], { minLevel: 30 })
+  const higher = simulate([[[0, 0, 0], 2]], { minLevel: 30, dynamicBrightness: true })
   assert.ok(Math.max(...higher[higher.length - 1]) >= 76)
-  const lowest = simulate([[[0, 0, 0], 2]], { minLevel: 1 })
+  const lowest = simulate([[[0, 0, 0], 2]], { minLevel: 1, dynamicBrightness: true })
   assert.ok(Math.max(...lowest[lowest.length - 1]) <= 3)
-  const calibrated = simulate([[[0, 0, 0], 1]], { calRed: 100, calGreen: 80, calBlue: 60 })
+  const calibrated = simulate([[[0, 0, 0], 1]], { calRed: 100, calGreen: 80, calBlue: 60, dynamicBrightness: true })
   const last = calibrated[calibrated.length - 1]
   assert.ok(last[0] > last[1] && last[1] > last[2])
 })
 
 test('calibration and brightness limit apply to the output but not the preview', () => {
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, calRed: 50, bright: 50 }
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, calRed: 50, bright: 50, dynamicBrightness: true }
   const result = core.createEngine().step(solid([200, 100, 100]), W, H, settings, 0.05)
   assert.deepEqual(result.preview.map(Math.round), [200, 100, 100])
   assert.deepEqual(result.output.map(Math.round), [50, 50, 50])
 })
 
-test('constant brightness normalizes non-black colors to the configured maximum', () => {
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, bright: 60, constantBrightness: true }
+test('fixed brightness keeps the main level while dynamic brightness applies its limits', () => {
+  const fixedSettings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, bright: 60, dynamicBrightness: false }
+  const dynamicSettings = { ...fixedSettings, dynamicBrightness: true }
   const engine = core.createEngine()
-  const dimRed = engine.step(solid([50, 0, 0]), W, H, settings, 0.05).output
-  const brightBlue = engine.step(solid([0, 200, 0]), W, H, settings, 0.05).output
-  assert.ok(Math.abs(Math.max(...dimRed) - 153) <= 1)
-  assert.ok(Math.abs(Math.max(...brightBlue) - 153) <= 1)
-  const black = core.createEngine().step(solid([0, 0, 0]), W, H, settings, 0.05).output
-  assert.ok(Math.max(...black) >= core.MIN_OUTPUT_LEVEL)
+  const dim = engine.step(solid([50, 0, 0]), W, H, fixedSettings, 0.05).output
+  assert.ok(Math.abs(Math.max(...dim) - 255) <= 1)
+  const black = core.createEngine().step(solid([0, 0, 0]), W, H, fixedSettings, 0.05).output
+  assert.ok(Math.abs(Math.max(...black) - 255) <= 1)
+  const dynamic = core.createEngine().step(solid([50, 0, 0]), W, H, dynamicSettings, 0.05).output
+  assert.ok(Math.abs(Math.max(...dynamic) - core.MIN_OUTPUT_LEVEL) <= 1)
 })
 
 test('damaged saved settings are repaired', () => {
@@ -124,11 +125,12 @@ test('damaged saved settings are repaired', () => {
   assert.equal('allowTurnOff' in repaired, false)
 })
 
-test('constant brightness is opt-in and persists through settings migration', () => {
-  assert.equal(core.SETTINGS_DEFAULTS.constantBrightness, false)
-  assert.equal(core.migrateSettings({ version: 3 }).constantBrightness, false)
-  assert.equal(core.migrateSettings({ version: 4, constantBrightness: true }).constantBrightness, true)
-  assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, constantBrightness: 'true' }).constantBrightness, false)
+test('dynamic brightness is opt-in and migrates older settings', () => {
+  assert.equal(core.SETTINGS_DEFAULTS.dynamicBrightness, false)
+  assert.equal(core.migrateSettings({ version: 4 }).dynamicBrightness, false)
+  assert.equal(core.migrateSettings({ version: 4, constantBrightness: true }).dynamicBrightness, false)
+  assert.equal(core.migrateSettings({ version: 4, constantBrightness: false }).dynamicBrightness, true)
+  assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, dynamicBrightness: 'true' }).dynamicBrightness, false)
 })
 
 test('a small bright panel on a black screen is not mistaken for a picture between black bars', () => {
@@ -145,9 +147,9 @@ test('minimum and maximum brightness both span 0-100 and the minimum never excee
   assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, minLevel: 100, bright: 100 }).minLevel, 100)
   const constant = simulate([[[0, 0, 0], 2], [[200, 30, 30], 2]], { minLevel: 100, bright: 100 })
   for (const rgb of constant) assert.ok(Math.max(...rgb) >= 250, `not constant: ${rgb}`)
-  const black = simulate([[[0, 0, 0], 2]], { minLevel: 0 })
+  const black = simulate([[[0, 0, 0], 2]], { minLevel: 0, dynamicBrightness: true })
   assert.deepEqual(black[black.length - 1], [0, 0, 0])
-  const capped = simulate([[[255, 255, 255], 2]], { minLevel: 10, bright: 40 })
+  const capped = simulate([[[255, 255, 255], 2]], { minLevel: 10, bright: 40, dynamicBrightness: true })
   assert.ok(Math.max(...capped[capped.length - 1]) <= 103)
 })
 
@@ -186,7 +188,7 @@ test('smoothing a scene change is not slower than a plain exponential filter', (
 test('a high minimum brightness keeps dark colors saturated', () => {
   const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c)
   for (const minLevel of [15, 40, 70, 100]) {
-    const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, minLevel }
+    const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, minLevel, dynamicBrightness: true }
     for (const color of [[70, 12, 12], [200, 30, 30], [30, 110, 120], [15, 20, 70]]) {
       const result = core.createEngine().step(solid(color), W, H, settings, 0.05)
       assert.ok(sat(result.output) > sat(result.preview) - 0.04, `min ${minLevel}% desaturated ${color}: ${result.output.map(Math.round)}`)

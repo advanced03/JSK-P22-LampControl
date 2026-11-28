@@ -1,12 +1,11 @@
-// Pure color and settings logic for Ambilight, independent of the UI and screen-capture lifecycle.
+// Ambilight color processing and settings.
 ;(function (root, factory) {
   const api = factory()
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.AmbiCore = api
 })(typeof self !== 'undefined' ? self : this, function () {
-  const SETTINGS_VERSION = 4
-  // A pixel brighter than this (0-255) counts as picture, not letterbox. Kept just above the black-scene
-  // exit level so a dark but real scene is never mistaken for bars (and then cropped or turned black).
+  const SETTINGS_VERSION = 5
+  // Pixels above this level count as picture content.
   const BAR_LEVEL = 10
   const NEUTRAL_SATURATION_THRESHOLD = 0.15
   const NEUTRAL_CHANNEL_SPREAD_THRESHOLD = 12
@@ -28,9 +27,7 @@
 
   const luminance = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
-  // Finds the picture area inside black letterbox / pillarbox bars. A row or column counts as picture only
-  // when a few percent of its pixels are bright, and the picture only starts after a sustained run of such
-  // rows, so a subtitle, logo or noise inside a bar does not defeat the detection.
+  // Find the picture area while ignoring isolated subtitles and highlights.
   function detectBars(data, width, height) {
     const rowCount = new Uint16Array(height)
     const colCount = new Uint16Array(width)
@@ -68,9 +65,7 @@
     if (top < 0 || left < 0) return null
     const bottom = height - 1 - firstRun(height, rowIsPicture, rowRun, true)
     const right = width - 1 - firstRun(width, colIsPicture, colRun, true)
-    // Real black bars leave most of the frame as the picture. A small bright area on an otherwise black screen
-    // (a dialog, a HUD, a test pattern) is content, not a picture surrounded by bars; measuring only that area
-    // would make the lamp far brighter than the screen.
+    // Ignore small bright regions on otherwise black screens.
     const pictureWidth = right - left + 1
     const pictureHeight = bottom - top + 1
     if (pictureWidth < width * 0.5 || pictureHeight < height * 0.5 || pictureWidth * pictureHeight < width * height * 0.4) {
@@ -79,16 +74,14 @@
     return { left, right, top, bottom }
   }
 
-  // Representative color of a captured frame (RGBA data, 0-255 per channel). The ordinary average is
-  // computed in screen RGB so each pixel has equal influence; dominant mode separately weights vivid pixels.
+  // Return a representative frame color in RGB (0-255).
   function frameColor(data, width, height, options = {}) {
     let left = 0
     let right = width - 1
     let top = 0
     let bottom = height - 1
     if (options.ignoreBars) {
-      // No clear picture area (very dark scene or nothing but bars): use the whole frame, which is then
-      // simply dark, instead of forcing pure black.
+      // Use the whole frame when no picture area is found.
       const bars = detectBars(data, width, height)
       if (bars) ({ left, right, top, bottom } = bars)
     }
@@ -158,7 +151,7 @@
     return result.map(toSrgb)
   }
 
-  // Raises HSV saturation smoothly, avoiding strong color shifts in near-gray scenes. Input and output are 0-255.
+  // Raise saturation without shifting near-gray colors.
   function vividify(rgb, amount) {
     const [red, green, blue] = rgb.map((channel) => channel / 255)
     const maximum = Math.max(red, green, blue)
@@ -180,8 +173,7 @@
       1,
       (originalSaturation - neutralThreshold) / 0.12
     ))
-    // Dark colors are the least reliable: a few levels of tint are noise or UI accents, not scene color.
-    // Fade the boost in with brightness so dim scenes are never pushed towards orange or yellow.
+    // Fade the boost in for dim colors.
     const brightnessProgress = Math.max(0, Math.min(1, (maximum - 0.06) / 0.25))
     const smoothBoost = boostProgress * boostProgress * (3 - 2 * boostProgress)
       * brightnessProgress * brightnessProgress * (3 - 2 * brightnessProgress)
@@ -207,9 +199,7 @@
     return table[sector % 6].map((channel) => channel * 255)
   }
 
-  // Pulls near-gray colors to true gray. The pull is continuous (no threshold to flip across) and stronger
-  // for dark colors, where a few levels of channel difference are mostly noise or UI accents and would
-  // otherwise show up as a random warm tint on the lamp.
+  // Reduce noise in near-gray colors, especially in dark scenes.
   function grayGuard(rgb) {
     const peak = Math.max(...rgb)
     const chroma = peak - Math.min(...rgb)
@@ -222,15 +212,13 @@
     return rgb.map((channel) => mean + (channel - mean) * keep)
   }
 
-  // Returns the sampled color with the median brightness. Unlike a per-channel median it never invents a
-  // hue that was not in any frame, while still ignoring a single odd frame.
+  // Return the sampled color with the median brightness.
   function medianColor(colors) {
     const sorted = [...colors].sort((a, b) => luminance(...a) - luminance(...b))
     return sorted[Math.floor(sorted.length / 2)]
   }
 
-  // Time constant (seconds) of the exponential smoothing for a 0-100 setting: 0 = no smoothing,
-  // 50 is about 1.1 s, 100 is about 3 s. Based on elapsed time, so it does not depend on the frame rate.
+  // Convert the 0-100 smoothing setting to a time constant in seconds.
   function smoothingTimeConstant(amount) {
     const fraction = Math.max(0, Math.min(100, Number(amount) || 0)) / 100
     return fraction <= 0 ? 0 : 0.08 + Math.pow(fraction, 1.5) * 3
@@ -242,8 +230,7 @@
     return current.map((channel, index) => channel + (target[index] - channel) * blend)
   }
 
-  // Black-scene detector with hysteresis: it turns on when every channel is very dark and only turns off
-  // once the picture is clearly brighter, so fades and sensor noise around the threshold do not flicker.
+  // Hysteresis prevents flicker near the black-scene threshold.
   function createBlackDetector(enter = BLACK_ENTER_LEVEL, exit = BLACK_EXIT_LEVEL) {
     let black = false
     return {
@@ -263,13 +250,7 @@
 
   const GLITCH_FILTER_FRAMES = 3
 
-  // Smoothing that irons out flicker instead of only slowing everything down.
-  //  - "reference" is the color the lamp is heading for. It follows the scene slowly, so a color that keeps
-  //    flipping back and forth (flashes, flicker, fast animation) averages out to its middle instead of passing through.
-  //  - A real scene change is recognized when the new color stays put (within CUT_DISTANCE of itself) for a short
-  //    confirmation time. Then the reference jumps to it and the lamp glides over faster than usual.
-  //  - The shown color glides to the reference with an exponential curve, so changes start and end softly.
-  // The "smoothing" setting scales all the times: 0 sends the raw color, 100 is the calmest.
+  // Smooth flicker while allowing confirmed scene changes through.
   const CUT_DISTANCE = 0.2
   const colorDistance = (a, b) => Math.max(...a.map((channel, index) => Math.abs(channel - b[index]))) / 255
   const approach = (from, to, seconds, timeConstant) => {
@@ -326,33 +307,30 @@
       },
     }
   }
-  // The lamp cannot show correct colors below roughly 15% brightness: at that level and lower even pure white turns
-  // yellow/orange. So the lamp is never sent anything dimmer than this, which also means it never goes fully dark.
-  // Below this raw peak (0-255) the color of a scene is mostly capture noise, so it is blended to neutral white.
+  // Below 15%, the lamp shifts colors. Dark scenes use calibrated neutral white instead.
   const NEUTRAL_BELOW = 16
   const DEFAULT_MIN_LEVEL_PERCENT = 15
   const MIN_OUTPUT_LEVEL = Math.floor((DEFAULT_MIN_LEVEL_PERCENT / 100) * 255)
 
-  // Turns the smoothed screen color into what is sent to the lamp: calibration, brightness limit and the minimum
-  // brightness. Ambilight owns the lamp's hardware brightness while syncing, so RGB can reach this configured limit.
   function createOutputStage() {
     return {
       reset() {},
       map(color, settings) {
+        const cal = [settings.calRed, settings.calGreen, settings.calBlue].map((value) => (Number(value) || 0) / 100)
+        if (!settings.dynamicBrightness) {
+          const fixed = color.map((channel, index) => channel * cal[index])
+          const peak = Math.max(...fixed)
+          const targetPeak = Math.max(...cal) * 255
+          if (peak > 1e-6) return fixed.map((channel) => channel * (targetPeak / peak))
+          return cal.map((value) => (value / Math.max(...cal, 1e-6)) * targetPeak)
+        }
+
         const floor = (Math.min(Number(settings.minLevel), Number(settings.bright)) / 100) * 255
         const scale = (Number(settings.bright) || 0) / 100
-        const cal = [settings.calRed, settings.calGreen, settings.calBlue].map((value) => (Number(value) || 0) / 100)
-        let scaled = color.map((channel, index) => channel * cal[index] * scale)
-        const sampledPeak = Math.max(...scaled)
-        if (settings.constantBrightness && sampledPeak > 1e-6) {
-          const targetPeak = scale * Math.max(...cal) * 255
-          scaled = scaled.map((channel) => channel * (targetPeak / sampledPeak))
-        }
+        const scaled = color.map((channel, index) => channel * cal[index] * scale)
         const peak = Math.max(...scaled)
         if (!(floor > 0.5) || peak >= floor) return scaled
-        // Below the minimum the scene color is lifted to the minimum. Only the brightness changes: hue and saturation stay.
-        // The calibrated neutral white is blended in only for scenes that are almost black, where the color is mostly
-        // noise. That blend must not depend on the minimum itself, or a high minimum would wash out every dark color.
+        // Lift dark colors without changing their hue; fade to neutral white near black.
         const whitePeak = Math.max(...cal, 1e-6)
         const neutral = cal.map((value) => (value / whitePeak) * floor)
         if (peak <= 1e-6) return neutral
@@ -363,7 +341,6 @@
     }
   }
 
-  // Complete frame-to-lamp pipeline with its state (glitch filter, smoothing, output stage).
   function createEngine() {
     const smoother = createSmoother()
     const recent = []
@@ -374,7 +351,7 @@
         recent.length = 0
         output.reset()
       },
-      // data: RGBA frame. Returns { preview, output } with channels in 0-255 (not yet rounded).
+      // data is RGBA; preview and output are RGB values from 0 to 255.
       step(data, width, height, settings, elapsedSeconds) {
         const sampled = frameColor(data, width, height, { ignoreBars: settings.bars, dominant: settings.dominant })
         recent.push(grayGuard(vividify(sampled, settings.vivid)))
@@ -395,7 +372,7 @@
     vivid: 40,
     bright: 100,
     minLevel: DEFAULT_MIN_LEVEL_PERCENT,
-    constantBrightness: false,
+    dynamicBrightness: false,
     screen: '',
     display: '',
     calRed: 100,
@@ -403,14 +380,18 @@
     calBlue: 100,
   }
 
-  // One-time upgrade of saved settings. The old default (smooth 35) is replaced only while the stored settings
-  // predate versioning, so a value chosen deliberately afterwards is never overwritten.
   function migrateSettings(saved) {
     const settings = saved && typeof saved === 'object' ? { ...saved } : {}
+    if (typeof settings.dynamicBrightness !== 'boolean') {
+      settings.dynamicBrightness = typeof settings.constantBrightness === 'boolean'
+        ? !settings.constantBrightness
+        : SETTINGS_DEFAULTS.dynamicBrightness
+    }
+    delete settings.constantBrightness
     if (!(Number(settings.version) >= 2)) {
       if (settings.smooth === 35) settings.smooth = SETTINGS_DEFAULTS.smooth
     }
-    // Version 3: the minimum brightness setting starts at 15% for everyone.
+    // Version 3 introduced the 15% minimum.
     if (!(Number(settings.version) >= 3)) delete settings.minLevel
     for (const obsolete of [
       'mode', 'captureMode', 'expressiveSensitivity', 'expressiveStrength', 'minimumBrightness',
@@ -422,8 +403,6 @@
     return sanitizeSettings({ ...SETTINGS_DEFAULTS, ...settings })
   }
 
-  // Forces every value into its valid range and type, so a damaged or hand-edited saved setting (for example
-  // an update rate of 0) can never make the sync loop spin or send invalid colors.
   function sanitizeSettings(settings) {
     const ranges = {
       fps: [1, 30], smooth: [0, 100], vivid: [0, 100], bright: [0, 100],
@@ -436,10 +415,10 @@
         ? Math.max(low, Math.min(high, value))
         : SETTINGS_DEFAULTS[name]
     }
-    for (const name of ['bars', 'dominant', 'constantBrightness']) {
+    for (const name of ['bars', 'dominant', 'dynamicBrightness']) {
       result[name] = typeof result[name] === 'boolean' ? result[name] : SETTINGS_DEFAULTS[name]
     }
-    // The minimum brightness can never be above the maximum.
+    // Keep minimum at or below maximum.
     if (result.minLevel > result.bright) result.minLevel = result.bright
     if (typeof result.screen !== 'string' && !Number.isInteger(result.screen)) result.screen = ''
     if (typeof result.display !== 'string') result.display = ''

@@ -4,7 +4,7 @@ const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
-const CHECKBOXES = new Set(['bars', 'dominant', 'constantBrightness', 'allowTurnOff', 'hdr'])
+const CHECKBOXES = new Set(['bars', 'dominant', 'dynamicBrightness', 'allowTurnOff', 'hdr'])
 const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'hdramt', 'cal-red', 'cal-green', 'cal-blue',
   'wizard-cal-red', 'wizard-cal-green', 'wizard-cal-blue'])
 
@@ -105,9 +105,9 @@ function makeHarness(options = {}) {
     },
     restoreState() {},
     onConnectionChange(cb) { harness.connectionCb = cb; cb(true, 'connected') },
-    setAmbilightRunning(running) {
+    setAmbilightRunning(running, dynamicBrightness = false) {
       log.stateRunning.push(running)
-      harness.lamp.hardwareBrightness = running ? 100 : harness.lamp.brightness
+      harness.lamp.hardwareBrightness = running && dynamicBrightness ? 100 : harness.lamp.brightness
       log.brightness.push(harness.lamp.hardwareBrightness)
     },
   }

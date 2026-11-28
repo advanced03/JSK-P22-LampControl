@@ -294,7 +294,7 @@
       scene: P.scene,
       speed: P.speed,
     }
-    // Browser Bluetooth errors are cryptic ("GATT operation failed for unknown reason"); say what it means.
+    // Translate common Bluetooth errors into useful messages.
     function friendlyErrorKey(error) {
       const text = `${(error && error.name) || ''} ${(error && error.message) || error}`
       if (/no longer in range|out of range/i.test(text)) return 'error.outOfRange'
@@ -302,14 +302,13 @@
       return null
     }
     const errorMessage = (error) => (error && error.message) || String(error)
-    // Known Bluetooth failures get a plain-language status; anything else keeps the generic "{message}" form.
+    // Use a specific status for known Bluetooth failures.
     function reportConnectionError(key, error) {
       const friendly = friendlyErrorKey(error)
       if (friendly) setConnectionStatus(friendly)
       else setConnectionStatus(key, { message: errorMessage(error) })
     }
-    // Every GATT read and write goes through one queue, so two operations never overlap
-    // (overlapping ones fail with "GATT operation already in progress").
+    // Serialize GATT operations.
     let gattQueue = Promise.resolve()
     function gatt(operation) {
       const result = gattQueue.then(operation)
@@ -317,7 +316,7 @@
       return result
     }
     async function send(bytes) {
-      // Nothing can be sent without a connection, and a command that goes nowhere must not stop screen sync.
+      // Ignore writes after disconnect without stopping screen sync.
       if (!ch) return
       if (!ambilightSending && window.ambilight) {
         window.ambilight.stop()
@@ -340,8 +339,7 @@
       }
       busy = false
     }
-    // Settings that do not change what the lamp shows (the clock and the schedule) go through the same write queue,
-    // but neither stop screen sync nor can they be replaced by a newer color that is waiting to be sent.
+    // Queue clock and schedule writes without interrupting screen sync.
     function sendNow(bytes) {
       if (!ch) return Promise.resolve()
       return gatt(async () => {
@@ -645,8 +643,7 @@
       renderMic()
     }
     function act(b) {
-      // Choosing a color or effect while the lamp is shown as off means the person wants light: switch it on first,
-      // otherwise the screen would say "Off" while the lamp lights up (or the choice silently does nothing).
+      // Turn the lamp on before applying a color or effect.
       const steps = []
       if (powerState === 'off') {
         steps.push(cmd.power(true))
@@ -684,7 +681,7 @@
         if (!ch) return false
         ambilightSending = true
         try {
-          // Screen sync calls this up to 30 times a second; only touch the interface when there is something to reset.
+          // Avoid unnecessary UI updates during screen sync.
           if (!testColor && (activeEffect || curKey)) setActive(null)
           if (micState === 'on') {
             setMic('off')
@@ -710,8 +707,7 @@
         }
         return true
       },
-      // Puts the lamp back to what the interface shows (running effect or selected color), for example after
-      // the calibration wizard changed it.
+      // Restore the selected color or effect.
       restoreState() {
         if (!ch) return false
         ambilightSending = true
@@ -726,10 +722,10 @@
         ambilightConnectionListeners.add(callback)
         callback(!!ch, $('status').textContent)
       },
-      setAmbilightRunning(running) {
+      setAmbilightRunning(running, dynamicBrightness = false) {
         ambilightRunning = running
         if (ch) {
-          sendNow(cmd.bright(running ? 100 : Number($('bright').value)))
+          sendNow(cmd.bright(running && dynamicBrightness ? 100 : Number($('bright').value)))
         }
         window.api.state({
           status: $('status').textContent,

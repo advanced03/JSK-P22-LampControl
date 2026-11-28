@@ -58,13 +58,9 @@ Ambilight settings let you:
 - Smoothing averages out fast flicker (flashes, strobing, quickly changing scenes) instead of passing it on. A real scene
   change is recognized after a short confirmation time and then glides over smoothly. Higher values wait longer and glide
   slower; 0 sends the raw color.
-- Maximum brightness (0-100%), minimum brightness (0-100%; never above the maximum), and an option to keep brightness constant rather than dimming with the screen. Minimum brightness defaults to 15%. The lamp cannot show correct colors below about 15% brightness: even pure white turns
-  yellow or orange. So the lamp is never sent anything dimmer than this and never goes fully dark; in a black scene it
-  shows a neutral dim white (using your color calibration). Lower values are possible but show wrong colors. The scene
-  color fades smoothly into and out of dark scenes; nothing jumps. Ambilight temporarily sets the lamp's hardware
-  brightness to 100% so its configured maximum is not capped by the main brightness slider, then restores that slider
-  value when sync stops. The last step of the calibration wizard lets you find the right minimum by eye: lower it until
-  the lamp's white starts to look yellow or orange, then raise it again.
+- Brightness follows the main brightness setting by default. Turn on **Dynamic brightness** to enable minimum and maximum
+  limits; the minimum defaults to 15% and cannot exceed the maximum. While dynamic brightness is on, Ambilight raises the
+  lamp's hardware brightness to 100% and restores the main setting when sync stops.
 - Change the language and optionally enable system-tray mode in Settings. With tray mode enabled, closing the window
   hides the app; use the tray menu to reopen it, disconnect, or quit.
 - Only one copy of the app can run at a time; starting a second one brings the first to the front.
@@ -94,7 +90,3 @@ are written without response; there is no encryption or handshake. Examples: pow
 Schedule timers use `7E 08 82 h m 00 mode weeks EF` (`mode`: 0 = on, 1 = off). In `weeks`, bit 7 enables the timer
 and bits 0–6 represent Monday through Sunday. To read a timer, send `FF FF FF` for the time, wait about half a second,
 then read the characteristic.
-
-## AI usage
-
-The "Magic Lantern" app was decompiled and this project was made with AI.

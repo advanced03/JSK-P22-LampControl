@@ -166,6 +166,24 @@
             <div class="ctl"><input type="range" id="ambi-cal-blue" min="0" max="100" aria-label="Blue color calibration" data-ambi-i18n-aria-label="calibration.blueAria"><output for="ambi-cal-blue"></output></div>
           </div>
 
+          <h2 data-ambi-i18n="section.brightness">Brightness</h2>
+          <label class="card sc setting-toggle">
+            <div>
+              <div class="t" data-ambi-i18n="response.dynamicBrightness">Dynamic brightness</div>
+              <div class="d" data-ambi-i18n="response.dynamicBrightnessDescription">The lamp follows screen brightness within the selected limits. Turn this off to use the main brightness setting.</div>
+            </div>
+            <input type="checkbox" id="ambi-dynamicBrightness" aria-label="Dynamic brightness" data-ambi-i18n-aria-label="response.dynamicBrightness">
+          </label>
+          <div id="ambi-dynamic-controls" hidden>
+            <div class="card sc">
+              <div class="t" data-ambi-i18n="response.minLevel">Minimum brightness</div>
+              <div class="ctl"><input type="range" id="ambi-minLevel" min="0" max="100" aria-label="Minimum brightness" data-ambi-i18n-aria-label="response.minLevel"><output for="ambi-minLevel"></output></div>
+            </div>
+            <div class="card sc">
+              <div class="t" data-ambi-i18n="response.brightness">Maximum brightness</div>
+              <div class="ctl"><input type="range" id="ambi-bright" min="0" max="100" aria-label="Maximum brightness" data-ambi-i18n-aria-label="response.brightness"><output for="ambi-bright"></output></div>
+            </div>
+          </div>
           <div class="ambi-section-heading">
             <h2 data-ambi-i18n="section.response">Sync settings</h2>
             <button id="ambi-reset-response" type="button" data-ambi-i18n="response.reset">Reset</button>
@@ -179,20 +197,8 @@
             <div class="ctl"><input type="range" id="ambi-smooth" min="0" max="100" aria-label="Smoothing" data-ambi-i18n-aria-label="response.smoothingAria"><output for="ambi-smooth"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.vividness">Color intensity</div><div class="d" data-ambi-i18n="response.vividnessDescription">Higher values make colors more vivid; lower values look more natural.</div></div>
-            <div class="ctl"><input type="range" id="ambi-vivid" min="0" max="100" aria-label="Vividness" data-ambi-i18n-aria-label="response.vividnessAria"><output for="ambi-vivid"></output></div>
-          </div>
-          <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.brightness">Maximum brightness</div><div class="d" data-ambi-i18n="response.brightnessDescription">Sets the lamp’s maximum brightness.</div></div>
-            <div class="ctl"><input type="range" id="ambi-bright" min="0" max="100" aria-label="Maximum brightness" data-ambi-i18n-aria-label="response.brightnessAria"><output for="ambi-bright"></output></div>
-          </div>
-          <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.constantBrightness">Keep brightness constant</div><div class="d" data-ambi-i18n="response.constantBrightnessDescription">Keep the light at the selected maximum brightness instead of dimming with the screen.</div></div>
-            <input type="checkbox" id="ambi-constantBrightness" aria-label="Keep brightness constant" data-ambi-i18n-aria-label="response.constantBrightness">
-          </div>
-          <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.minLevel">Minimum brightness</div><div class="d" data-ambi-i18n="response.minLevelDescription">Below about 15%, colors shift (white turns yellow), so the lamp stays at this minimum in dark scenes.</div></div>
-            <div class="ctl"><input type="range" id="ambi-minLevel" min="0" max="100" aria-label="Minimum brightness" data-ambi-i18n-aria-label="response.minLevel"><output for="ambi-minLevel"></output></div>
+            <div class="t" data-ambi-i18n="response.vividness">Color intensity</div>
+            <div class="ctl"><input type="range" id="ambi-vivid" min="0" max="100" aria-label="Color intensity" data-ambi-i18n-aria-label="response.vividness"><output for="ambi-vivid"></output></div>
           </div>
         </section>
 

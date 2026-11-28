@@ -86,8 +86,7 @@ function setCalibrationValue(settingName, value) {
   refreshWizardColors();
 }
 
-// While the minimum brightness slider moves, the lamp shows the dimmest white it will be sent, so the level can be
-// judged by eye; afterwards the lamp goes back to what it was doing.
+// Preview the minimum while the slider moves.
 let dimPreviewUntil = 0;
 let dimPreviewTimer = null;
 function previewDimWhite() {
@@ -113,12 +112,10 @@ function previewDimWhite() {
   }, 2600);
 }
 
-// Sliders that are percentages show a % sign; the update rate is a plain number.
 function valueSuffix(id) {
   return ['smooth', 'vivid', 'bright', 'minLevel'].includes(id) ? '%' : '';
 }
 
-// Sets a range slider (and its value text and fill) and the matching setting.
 function showRange(id, value) {
   const input = $(id);
   settings[id] = value;
@@ -131,8 +128,9 @@ function showRange(id, value) {
 }
 
 function bindSettings() {
+  $('dynamic-controls').hidden = !settings.dynamicBrightness
   const settingIds = [
-    'bars', 'dominant', 'constantBrightness',
+    'bars', 'dominant', 'dynamicBrightness',
     'fps', 'smooth', 'vivid', 'bright', 'minLevel'
   ];
   const suffix = valueSuffix;
@@ -156,10 +154,17 @@ function bindSettings() {
       settings[id] = isCheckbox ? input.checked : input.type === 'range'
         ? Number(input.value)
         : input.value;
+      if (id === 'dynamicBrightness') {
+        $('dynamic-controls').hidden = !settings.dynamicBrightness;
+        if (running) {
+          window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
+          forceResend = true;
+        }
+      }
       if (output) {
         output.textContent = `${settings[id]}${suffix(id)}`;
       }
-      // The minimum brightness can never be above the maximum: the slider that was not touched follows.
+      // Keep minimum at or below maximum.
       if (id === 'minLevel' && settings.minLevel > settings.bright) {
         showRange('bright', settings.minLevel);
       } else if (id === 'bright' && settings.bright < settings.minLevel) {
@@ -196,7 +201,7 @@ function bindSettings() {
   });
 
   $('reset-response').addEventListener('click', () => {
-    for (const id of ['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'constantBrightness']) {
+    for (const id of ['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'dynamicBrightness']) {
       const input = $(id);
       const value = core.SETTINGS_DEFAULTS[id];
       settings[id] = value;
@@ -305,7 +310,7 @@ function closeCalibrationWizard() {
 
   wizardActive = false;
   if (running) {
-    // The sync loop sends the current scene color again on its next frame.
+    // The next frame restores the scene color.
     forceResend = true;
   } else if (window.lampControl.connected) {
     window.lampControl.restoreState();
@@ -322,7 +327,7 @@ let stream = null;
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
-// Capturing faster than the sync rate only costs GPU/CPU (noticeable in games), so follow the sync rate.
+// Match capture rate to the sync rate.
 function captureFrameRate() {
   return Math.max(5, Math.min(30, Math.ceil(Number(settings.fps) || 20)));
 }
@@ -363,7 +368,7 @@ async function startCapture(generation) {
       mandatory: {
         chromeMediaSource: 'desktop',
         chromeMediaSourceId: sourceId,
-        // The sync only needs a tiny picture; asking for a small capture keeps the load on the GPU/CPU low.
+        // A small capture is enough for color sampling.
         maxWidth: 480,
         maxHeight: 270,
         maxFrameRate: captureFrameRate()
@@ -377,7 +382,7 @@ async function startCapture(generation) {
 
   stopCapture();
   stream = nextStream;
-  // The track ends by itself when the display goes away or its mode changes; recover instead of freezing.
+  // Recover if the display or its mode changes.
   nextStream.getVideoTracks().forEach(track => {
     track.addEventListener('ended', () => {
       if (stream === nextStream) {
@@ -404,7 +409,7 @@ function stopCapture() {
   video.srcObject = null;
 }
 
-// Restarts screen capture after the display changed, the PC woke from sleep, or the stream ended.
+// Restart capture after display changes, sleep, or stream failure.
 async function recoverCapture() {
   if (!running || recovering) {
     return;
@@ -418,7 +423,7 @@ async function recoverCapture() {
   try {
     for (let attempt = 0; attempt < RECOVERY_ATTEMPTS; attempt++) {
       await sleep(Math.min(1000 * 2 ** attempt, 8000));
-      // Capture cannot work while Windows is locked; wait for the unlock instead of using up the attempts.
+      // Wait until Windows unlocks before retrying.
       while (screenLocked && running && generation === startGeneration) {
         await sleep(1000);
       }
@@ -445,7 +450,7 @@ async function recoverCapture() {
   }
 }
 
-// Safety net: if the stream died without an event, notice within a couple of seconds.
+// Detect streams that end without an event.
 setInterval(() => {
   if (!running || recovering || starting) {
     return;
@@ -485,7 +490,7 @@ window.ambilight = {
 function beginSync() {
   running = true;
   $('start').textContent = i18n.translate('button.stopSync');
-  window.lampControl.setAmbilightRunning(true);
+  window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
   setStatus('status.syncing');
   syncLoop(++loopId);
 }
@@ -501,7 +506,7 @@ async function syncLoop(id) {
   while (running && id === loopId) {
     const frameStart = performance.now();
     if (wizardActive || performance.now() < dimPreviewUntil) {
-      // The wizard owns the lamp; start over afterwards so the first frame is sent right away.
+      // Resume immediately after the wizard closes.
       previousFrameTime = frameStart;
       lastFrameTime = frameStart;
       lastSentColor = null;
@@ -540,7 +545,7 @@ async function syncLoop(id) {
         }
       }
     } else if (frameStart - lastFrameTime > NO_FRAME_TIMEOUT && !recovering && !starting) {
-      // The capture stream is alive but delivers nothing; restart it.
+      // Restart a stream that stops delivering frames.
       lastFrameTime = frameStart;
       recoverCapture();
     }
@@ -601,8 +606,7 @@ async function toggleSync() {
 
 let wasConnected = false;
 
-// Called on every connection status change (also for errors and language changes), so only a real change of the
-// connection may reset the sync status or touch the lamp; otherwise a failing write would retrigger itself.
+// Update sync state only when the connection actually changes.
 function updateConnection(connected, status) {
   const justConnected = connected && !wasConnected;
   wasConnected = connected;
@@ -610,7 +614,7 @@ function updateConnection(connected, status) {
   $('start').disabled = !connected;
   if (!connected) {
     if (running || starting) {
-      // After an unexpected drop (sleep, out of range), sync resumes by itself once auto-reconnect succeeds.
+      // Resume after an unexpected disconnect.
       resumeAfterReconnect = !window.lampControl.disconnectedManually;
       stopSync();
     }
@@ -651,9 +655,7 @@ async function refreshScreens() {
   }
 
   select.disabled = false;
-  // Screen ids are positions that can shift when displays change, so the display itself is matched first.
-  // The saved choice is only overwritten when the person picks a screen, so a monitor that is unplugged for
-  // a while is chosen again when it comes back.
+  // Match the saved display before its position, which can change.
   const savedIndex = Number.isInteger(settings.screen)
     ? Math.max(0, Math.min(settings.screen, screens.length - 1))
     : -1;
@@ -729,7 +731,7 @@ $('screen').addEventListener('change', async () => {
   }
 });
 
-// Display topology changes and waking from sleep can silently kill the capture stream.
+// Recover capture after display changes or sleep.
 let displayChangeTimer = null;
 window.api.onDisplayChange(() => {
   clearTimeout(displayChangeTimer);
@@ -742,7 +744,7 @@ window.api.onResume(() => {
   refreshScreens().catch(() => {});
   setTimeout(recoverCapture, 2000);
 });
-// Locking Windows interrupts screen capture; pause recovery while locked and restart after unlocking.
+// Pause capture recovery while Windows is locked.
 window.api.onLock(() => {
   screenLocked = true;
 });
