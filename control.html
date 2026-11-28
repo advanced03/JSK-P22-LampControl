@@ -32,7 +32,6 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="power.title">Power</div>
-              <div class="d" data-i18n="power.description">Shows the last command sent; the lamp doesn’t report its own status.</div>
             </div>
             <div
               class="ctl"><span class="badge" id="powerState">Unknown</span><button id="on" disabled data-i18n="power.on">On</button><button id="off" disabled data-i18n="power.off">Off</button></div>
@@ -40,7 +39,6 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="brightness.title">Brightness</div>
-              <div class="d" data-i18n="brightness.description">Lamp brightness.</div>
             </div>
             <div
               class="ctl"><input type="range" id="bright" min="0" max="100" value="100" disabled><span class="val" id="bv">100</span></div>
@@ -64,7 +62,6 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="effects.speed">Effect speed</div>
-              <div class="d" data-i18n="effects.speedDescription">Effect playback speed.</div>
             </div>
             <div
               class="ctl"><input type="range" id="speed" min="0" max="100" value="50" disabled><span class="val" id="sv">50</span></div>
@@ -126,7 +123,6 @@
           <div class="card sc">
             <div>
               <div class="t" data-ambi-i18n="capture.screen">Screen</div>
-              <div class="d" data-ambi-i18n="capture.screenDescription">Choose the screen the lamp follows.</div>
             </div>
             <select id="ambi-screen" aria-label="Screen to follow" data-ambi-i18n-aria-label="capture.screenAria"></select>
           </div>
@@ -154,15 +150,15 @@
           </div>
           <p class="d ambi-hint" data-ambi-i18n="calibration.description">Match the lamp to the preview.</p>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.red">Red</div><div class="d" data-ambi-i18n="calibration.redDescription">Lower if the lamp looks too red.</div></div>
+            <div class="t" data-ambi-i18n="calibration.red">Red</div>
             <div class="ctl"><input type="range" id="ambi-cal-red" min="0" max="100" aria-label="Red color calibration" data-ambi-i18n-aria-label="calibration.redAria"><output for="ambi-cal-red"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.green">Green</div><div class="d" data-ambi-i18n="calibration.greenDescription">Lower if the lamp looks too green.</div></div>
+            <div class="t" data-ambi-i18n="calibration.green">Green</div>
             <div class="ctl"><input type="range" id="ambi-cal-green" min="0" max="100" aria-label="Green color calibration" data-ambi-i18n-aria-label="calibration.greenAria"><output for="ambi-cal-green"></output></div>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="calibration.blue">Blue</div><div class="d" data-ambi-i18n="calibration.blueDescription">Lower if the lamp looks too blue.</div></div>
+            <div class="t" data-ambi-i18n="calibration.blue">Blue</div>
             <div class="ctl"><input type="range" id="ambi-cal-blue" min="0" max="100" aria-label="Blue color calibration" data-ambi-i18n-aria-label="calibration.blueAria"><output for="ambi-cal-blue"></output></div>
           </div>
 
@@ -189,7 +185,7 @@
             <button id="ambi-reset-response" type="button" data-ambi-i18n="response.reset">Reset</button>
           </div>
           <div class="card sc">
-            <div><div class="t" data-ambi-i18n="response.fps">Updates per second</div><div class="d" data-ambi-i18n="response.fpsDescription">Higher values make sync more responsive but use more CPU and Bluetooth.</div></div>
+            <div class="t" data-ambi-i18n="response.fps">Updates per second</div>
             <div class="ctl"><input type="range" id="ambi-fps" min="1" max="30" aria-label="Updates per second" data-ambi-i18n-aria-label="response.fpsAria"><output for="ambi-fps"></output></div>
           </div>
           <div class="card sc">
@@ -207,21 +203,18 @@
           <div class="card sc">
             <div>
               <div class="t" data-i18n="language">Language</div>
-              <div class="d" data-i18n="settings.languageDescription">Choose the app language.</div>
             </div>
             <select id="language" data-i18n-attr="aria-label:language" aria-label="Language"></select>
           </div>
           <label class="card sc setting-toggle">
             <div>
               <div class="t" data-i18n="settings.trayTitle">Keep running in the system tray</div>
-              <div class="d" data-i18n="settings.trayDescription">Closing the window keeps the app running in the tray.</div>
             </div>
             <input id="keepInTray" type="checkbox" data-i18n-attr="aria-label:settings.trayTitle" aria-label="Keep in tray">
           </label>
           <label class="card sc setting-toggle">
             <div>
               <div class="t" data-i18n="settings.autoConnectTitle">Automatically reconnect to the last connected lamp</div>
-              <div class="d" data-i18n="settings.autoConnectDescription">Reconnect at startup and after disconnections. Ambilight resumes if it was active. Connect once to save the lamp.</div>
             </div>
             <input id="autoConnect" type="checkbox" data-i18n-attr="aria-label:settings.autoConnectTitle" aria-label="Automatically reconnect to the last lamp">
           </label>
