@@ -4,7 +4,7 @@ const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
-const CHECKBOXES = new Set(['bars', 'dominant', 'allowTurnOff', 'hdr'])
+const CHECKBOXES = new Set(['bars', 'dominant', 'constantBrightness', 'allowTurnOff', 'hdr'])
 const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'hdramt', 'cal-red', 'cal-green', 'cal-blue',
   'wizard-cal-red', 'wizard-cal-green', 'wizard-cal-blue'])
 
@@ -46,6 +46,7 @@ function makeHarness(options = {}) {
     }
     if (name === 'video') {
       el.readyState = 2
+      el.videoWidth = 192
       el.srcObject = null
     }
     return el
@@ -73,7 +74,7 @@ function makeHarness(options = {}) {
         harness.frame[i * 4 + 3] = 255
       }
     },
-    lamp: { connected: true, brightness: 80, poweredOff: false, autoReconnect: true, disconnectedManually: false },
+    lamp: { connected: true, brightness: 80, hardwareBrightness: 80, poweredOff: false, autoReconnect: true, disconnectedManually: false },
     screensResult: options.screens || [{ id: 'screen:0:0', label: 'A' }, { id: 'screen:1:0', label: 'B' }],
     setScreenCalls: [],
     connectionCb: null,
@@ -104,7 +105,11 @@ function makeHarness(options = {}) {
     },
     restoreState() {},
     onConnectionChange(cb) { harness.connectionCb = cb; cb(true, 'connected') },
-    setAmbilightRunning(running) { log.stateRunning.push(running) },
+    setAmbilightRunning(running) {
+      log.stateRunning.push(running)
+      harness.lamp.hardwareBrightness = running ? 100 : harness.lamp.brightness
+      log.brightness.push(harness.lamp.hardwareBrightness)
+    },
   }
 
   const sandbox = {

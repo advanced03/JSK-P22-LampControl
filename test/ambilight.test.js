@@ -10,13 +10,25 @@ async function startSync(h) {
   await sleep(150)
 }
 
-test('stopping sync restores the lamp brightness after a black scene parked it at 1%', async () => {
+test('sync raises the hardware brightness cap and restores the main brightness when stopped', async () => {
   const h = makeHarness({ cfg: { allowTurnOff: false, fps: 30, smooth: 0 }, scene: [0, 0, 0] })
   await startSync(h)
-  assert.ok(h.log.brightness.includes(1), 'black scene should set brightness 1')
+  assert.equal(h.lamp.hardwareBrightness, 100)
   h.ambilight().stop()
   await sleep(50)
+  assert.equal(h.lamp.hardwareBrightness, h.lamp.brightness)
   assert.equal(h.log.brightness.at(-1), h.lamp.brightness)
+})
+
+test('sync can reach its configured maximum when the main brightness is lower', async () => {
+  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false }, scene: [255, 255, 255] })
+  h.lamp.brightness = 25
+  await startSync(h)
+  assert.equal(h.lamp.hardwareBrightness, 100)
+  assert.equal(Math.max(...h.log.colors.at(-1).rgb), 255)
+  h.ambilight().stop()
+  await sleep(50)
+  assert.equal(h.lamp.hardwareBrightness, 25)
 })
 
 test('the scene color is sent again after the calibration wizard closes', async () => {

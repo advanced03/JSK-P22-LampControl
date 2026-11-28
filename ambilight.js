@@ -132,7 +132,7 @@ function showRange(id, value) {
 
 function bindSettings() {
   const settingIds = [
-    'bars', 'dominant',
+    'bars', 'dominant', 'constantBrightness',
     'fps', 'smooth', 'vivid', 'bright', 'minLevel'
   ];
   const suffix = valueSuffix;
@@ -196,7 +196,7 @@ function bindSettings() {
   });
 
   $('reset-response').addEventListener('click', () => {
-    for (const id of ['fps', 'smooth', 'vivid', 'bright', 'minLevel']) {
+    for (const id of ['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'constantBrightness']) {
       const input = $(id);
       const value = core.SETTINGS_DEFAULTS[id];
       settings[id] = value;
@@ -204,7 +204,8 @@ function bindSettings() {
         input.checked = value;
       } else {
         input.value = value;
-        input.parentElement.querySelector('output').textContent = value;
+        const output = input.parentElement.querySelector('output');
+        if (output) output.textContent = `${value}${valueSuffix(id)}`;
       }
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }

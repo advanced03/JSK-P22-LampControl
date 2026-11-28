@@ -103,6 +103,17 @@ test('calibration and brightness limit apply to the output but not the preview',
   assert.deepEqual(result.output.map(Math.round), [50, 50, 50])
 })
 
+test('constant brightness normalizes non-black colors to the configured maximum', () => {
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, bright: 60, constantBrightness: true }
+  const engine = core.createEngine()
+  const dimRed = engine.step(solid([50, 0, 0]), W, H, settings, 0.05).output
+  const brightBlue = engine.step(solid([0, 200, 0]), W, H, settings, 0.05).output
+  assert.ok(Math.abs(Math.max(...dimRed) - 153) <= 1)
+  assert.ok(Math.abs(Math.max(...brightBlue) - 153) <= 1)
+  const black = core.createEngine().step(solid([0, 0, 0]), W, H, settings, 0.05).output
+  assert.ok(Math.max(...black) >= core.MIN_OUTPUT_LEVEL)
+})
+
 test('damaged saved settings are repaired', () => {
   const repaired = core.migrateSettings({ fps: 0, smooth: 'abc', bright: -5, version: 2 })
   assert.equal(repaired.fps, 1)
@@ -111,6 +122,13 @@ test('damaged saved settings are repaired', () => {
   assert.equal(repaired.minLevel, 0)
   assert.equal('hdr' in repaired, false)
   assert.equal('allowTurnOff' in repaired, false)
+})
+
+test('constant brightness is opt-in and persists through settings migration', () => {
+  assert.equal(core.SETTINGS_DEFAULTS.constantBrightness, false)
+  assert.equal(core.migrateSettings({ version: 3 }).constantBrightness, false)
+  assert.equal(core.migrateSettings({ version: 4, constantBrightness: true }).constantBrightness, true)
+  assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, constantBrightness: 'true' }).constantBrightness, false)
 })
 
 test('a small bright panel on a black screen is not mistaken for a picture between black bars', () => {

@@ -728,6 +728,9 @@
       },
       setAmbilightRunning(running) {
         ambilightRunning = running
+        if (ch) {
+          sendNow(cmd.bright(running ? 100 : Number($('bright').value)))
+        }
         window.api.state({
           status: $('status').textContent,
           connected: !!ch,
