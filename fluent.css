@@ -700,3 +700,8 @@ canvas#wheel {
     forced-color-adjust: none;
   }
 }
+
+/* Ambilight sync is running: controls that would fight with it are disabled. */
+.sync-lock-note { margin: 0 0 12px; }
+body.sync-locked .wheelrow { opacity: .45; pointer-events: none; }
+#fx button:disabled { opacity: .45; cursor: default; }

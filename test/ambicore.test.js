@@ -196,3 +196,11 @@ test('a high minimum brightness keeps dark colors saturated', () => {
     }
   }
 })
+
+test('empty, null and boolean setting values fall back to the defaults', () => {
+  const settings = core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, smooth: null, vivid: '', fps: true, bright: '  ', minLevel: false })
+  for (const name of ['smooth', 'vivid', 'fps', 'bright', 'minLevel']) {
+    assert.equal(settings[name], core.SETTINGS_DEFAULTS[name], name)
+  }
+  assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, smooth: '70' }).smooth, 70)
+})

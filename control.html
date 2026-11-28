@@ -29,6 +29,7 @@
       <main class="content">
         <section class="page on" id="pColor">
           <h1 data-i18n="nav.color">Color</h1>
+          <p class="d sync-lock-note" data-i18n="syncActive.note" hidden>Ambilight sync is on. These controls are unavailable.</p>
           <div class="card sc">
             <div>
               <div class="t" data-i18n="power.title">Power</div>
@@ -57,6 +58,7 @@
 
         <section class="page" id="pFx">
           <h1 data-i18n="effects.title">Effects</h1>
+          <p class="d sync-lock-note" data-i18n="syncActive.note" hidden>Ambilight sync is on. These controls are unavailable.</p>
           <div
             class="card sc"><div class="t" data-i18n="effects.nowPlaying">Now playing</div><span class="badge" id="cur">none</span><button id="stopEffect" type="button" data-i18n="effects.stop" hidden disabled>Stop effect</button></div>
           <div class="card sc">
@@ -84,6 +86,7 @@
 
         <section class="page" id="pMic">
           <h1 data-i18n="music.title">Music</h1>
+          <p class="d sync-lock-note" data-i18n="syncActive.note" hidden>Ambilight sync is on. These controls are unavailable.</p>
           <div class="card sc">
             <div>
               <div class="t" data-i18n="music.sync">Music sync</div>
@@ -170,6 +173,12 @@
             </div>
             <input type="checkbox" id="ambi-dynamicBrightness" aria-label="Dynamic brightness" data-ambi-i18n-aria-label="response.dynamicBrightness">
           </label>
+          <div id="ambi-fixed-controls">
+            <div class="card sc">
+              <div class="t" data-ambi-i18n="response.mainBrightness">Brightness</div>
+              <div class="ctl"><input type="range" id="ambi-mainBrightness" min="0" max="100" aria-label="Brightness" data-ambi-i18n-aria-label="response.mainBrightness"><output for="ambi-mainBrightness"></output></div>
+            </div>
+          </div>
           <div id="ambi-dynamic-controls" hidden>
             <div class="card sc">
               <div class="t" data-ambi-i18n="response.minLevel">Minimum brightness</div>

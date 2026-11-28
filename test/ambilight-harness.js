@@ -4,8 +4,8 @@ const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
-const CHECKBOXES = new Set(['bars', 'dominant', 'dynamicBrightness', 'allowTurnOff', 'hdr'])
-const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'hdramt', 'cal-red', 'cal-green', 'cal-blue',
+const CHECKBOXES = new Set(['bars', 'dominant', 'dynamicBrightness'])
+const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'mainBrightness', 'cal-red', 'cal-green', 'cal-blue',
   'wizard-cal-red', 'wizard-cal-green', 'wizard-cal-blue'])
 
 function makeHarness(options = {}) {
@@ -103,6 +103,12 @@ function makeHarness(options = {}) {
       log.brightness.push(level)
       return true
     },
+    setBrightness(level) {
+      harness.lamp.brightness = level
+      harness.lamp.hardwareBrightness = level
+      log.brightness.push(level)
+      return true
+    },
     restoreState() {},
     onConnectionChange(cb) { harness.connectionCb = cb; cb(true, 'connected') },
     setAmbilightRunning(running, dynamicBrightness = false) {
@@ -116,7 +122,9 @@ function makeHarness(options = {}) {
     document,
     console: { ...console, warn() {}, error() {} },
     performance,
-    setTimeout, clearTimeout, setInterval, clearInterval,
+    setTimeout, clearTimeout, clearInterval,
+    // unref'd so the watchdog interval of ambilight.js cannot keep the test process alive
+    setInterval: (fn, ms) => setInterval(fn, ms).unref(),
     Promise, Math, Number, Array, Float32Array, Uint16Array, Object, Set, Map, JSON, Error, Event: class { constructor(type) { this.type = type } },
     Option: class { constructor(label, id) { this.label = label; this.value = id } },
     localStorage: {
@@ -136,7 +144,7 @@ function makeHarness(options = {}) {
   sandbox.ambiI18n = { translate: (key) => key, setLanguage() {} }
   sandbox.api = {
     screens: async () => harness.screensResult,
-    captureSource: async () => ({ id: 'screen:0:0', width: 2560, height: 1440 }),
+    captureSource: async () => 'screen:0:0',
     setScreen: (id) => harness.setScreenCalls.push(id),
     onDisplayChange: (cb) => { harness.displayChange = cb },
     onResume: (cb) => { harness.resume = cb },

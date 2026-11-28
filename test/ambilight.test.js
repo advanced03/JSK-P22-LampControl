@@ -85,21 +85,21 @@ test('a temporarily missing display does not overwrite the preferred screen', as
 test('corrupt saved settings are replaced by sane values', () => {
   const { makeHarness: make } = require('./ambilight-harness')
   const core = make().context.AmbiCore
-  const settings = core.migrateSettings({ fps: 'abc', smooth: null, bright: 9999, vivid: -50, hdramt: 'x', screen: {} })
+  const settings = core.migrateSettings({ fps: 'abc', smooth: null, bright: 9999, vivid: -50, screen: {} })
   assert.equal(settings.fps, core.SETTINGS_DEFAULTS.fps)
   assert.equal(settings.smooth, core.SETTINGS_DEFAULTS.smooth)
   assert.equal(settings.bright, 100)
   assert.equal(settings.vivid, 0)
-  assert.equal(settings.hdramt, core.SETTINGS_DEFAULTS.hdramt)
+  assert.equal(settings.hdramt, undefined)
   assert.equal(settings.screen, '')
 })
 
-test('screen capture is requested at a reduced size with the display aspect ratio', async () => {
+test('screen capture is requested at a small fixed size', async () => {
   const h = makeHarness({ cfg: { fps: 20 } })
   await startSync(h)
   const { mandatory } = h.constraintsSeen[0].video
-  assert.equal(mandatory.maxWidth, 640)
-  assert.equal(mandatory.maxHeight, 360)
+  assert.equal(mandatory.maxWidth, 480)
+  assert.equal(mandatory.maxHeight, 270)
   h.ambilight().stop()
 })
 
@@ -131,4 +131,34 @@ test('sync resumes by itself after an unexpected drop when auto-reconnect is on'
   await sleep(1900)
   assert.equal(h.elements.start.textContent, 'button.stopSync')
   h.ambilight().stop()
+})
+
+test('the main brightness slider is shown only while dynamic brightness is off', async () => {
+  const h = makeHarness({ cfg: { dynamicBrightness: false } })
+  await sleep(20)
+  assert.equal(h.elements['fixed-controls'].hidden, false)
+  assert.equal(h.elements['dynamic-controls'].hidden, true)
+  h.elements.dynamicBrightness.checked = true
+  h.elements.dynamicBrightness.emit('input')
+  assert.equal(h.elements['fixed-controls'].hidden, true)
+  assert.equal(h.elements['dynamic-controls'].hidden, false)
+})
+
+test('changing the main brightness during fixed sync keeps the sync running', async () => {
+  const h = makeHarness({ cfg: { dynamicBrightness: false, fps: 30, smooth: 0 } })
+  await startSync(h)
+  h.elements.mainBrightness.value = '40'
+  h.elements.mainBrightness.emit('input')
+  assert.equal(h.lamp.brightness, 40)
+  assert.equal(h.elements.start.textContent, 'button.stopSync')
+  h.ambilight().stop()
+})
+
+test('the main brightness slider follows the lamp connection', async () => {
+  const h = makeHarness({})
+  await sleep(20)
+  assert.equal(h.elements.mainBrightness.disabled, false)
+  h.lamp.connected = false
+  h.connectionCb(false, 'dropped')
+  assert.equal(h.elements.mainBrightness.disabled, true)
 })

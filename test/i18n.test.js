@@ -29,3 +29,13 @@ test('translated effect names stay unique per language', () => {
     }
   }
 })
+
+test('all eight languages are present and no language has extra or empty texts', () => {
+  assert.deepEqual([...languages].sort(), ['de', 'en', 'es', 'fr', 'it', 'nl', 'pt-BR', 'zh-CN'])
+  for (const language of languages) {
+    for (const [key, text] of Object.entries(translations[language])) {
+      assert.ok(key in translations.en, `${language} has the unknown key ${key}`)
+      assert.ok(String(text).trim(), `${language} has an empty text for ${key}`)
+    }
+  }
+})

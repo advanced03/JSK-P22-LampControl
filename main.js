@@ -152,12 +152,12 @@ function buildTray() {
     { type: 'separator' },
     {
       label: trayLabels.turnOn,
-      enabled: appState.connected,
+      enabled: appState.connected && !appState.running, // the lamp color belongs to Ambilight while it syncs
       click: () => win && win.webContents.send('tray-power', true),
     },
     {
       label: trayLabels.turnOff,
-      enabled: appState.connected,
+      enabled: appState.connected && !appState.running, // the lamp color belongs to Ambilight while it syncs
       click: () => win && win.webContents.send('tray-power', false),
     },
     { type: 'separator' },
@@ -281,6 +281,10 @@ function createWindow() {
   })
 }
 
+// Both windows load the same preload script, so each channel checks which window it came from.
+const fromMainWindow = (event) => !!win && !win.isDestroyed() && event.sender === win.webContents
+const fromPicker = (event) => !!picker && event.sender === picker.webContents
+
 app.whenReady().then(() => {
   if (!gotLock) return
   const defaultSession = session.defaultSession
@@ -302,13 +306,17 @@ app.whenReady().then(() => {
   defaultSession.setDevicePermissionHandler((details) => trusted(details && details.origin))
 
   ipcMain.handle('env', () => env())
-  ipcMain.handle('open-bluetooth-settings', async () => {
+  ipcMain.handle('open-bluetooth-settings', async (event) => {
+    if (!fromMainWindow(event) && !fromPicker(event)) return
     await shell.openExternal('ms-settings:bluetooth')
   })
-  ipcMain.on('choose', (_event, deviceId) => {
-    if (deviceId) saveLastLamp(deviceId)
+  ipcMain.on('choose', (event, deviceId) => {
+    if (!fromPicker(event)) return
+    // Only a device from the list that was shown, or '' to cancel.
+    const chosen = typeof deviceId === 'string' && lastList.some((device) => device.deviceId === deviceId) ? deviceId : ''
+    if (chosen) saveLastLamp(chosen)
     if (pickCb) {
-      pickCb(deviceId)
+      pickCb(chosen)
       pickCb = null
     }
     if (picker) {
@@ -316,7 +324,8 @@ app.whenReady().then(() => {
     }
   })
 
-  ipcMain.handle('screens', async () => {
+  ipcMain.handle('screens', async (event) => {
+    if (!fromMainWindow(event)) return []
     const sources = await getScreenSources()
     const displaysById = new Map(
       screen.getAllDisplays().map((display) => [String(display.id), display]),
@@ -336,7 +345,8 @@ app.whenReady().then(() => {
     })
   })
 
-  ipcMain.handle('capture-source', async () => {
+  ipcMain.handle('capture-source', async (event) => {
+    if (!fromMainWindow(event)) throw new Error('Screen capture is only available in the main window.')
     const sources = await getScreenSources()
     const source = (selectedDisplay && sources.find(({ display_id: displayId }) => displayId === selectedDisplay))
       || sources.find(({ id }) => id === selectedScreen)
@@ -350,7 +360,8 @@ app.whenReady().then(() => {
 
   // Silent reconnect: run the renderer's connect with a simulated user gesture (Web Bluetooth requires one)
   // while the chooser handler above auto-selects the remembered lamp.
-  ipcMain.handle('auto-connect', async () => {
+  ipcMain.handle('auto-connect', async (event) => {
+    if (!fromMainWindow(event)) return { attempted: false, connected: false }
     const id = loadLastLamp()
     if (!id || !win || autoPick) return { attempted: false, connected: false }
     staleAutoRequest = false
@@ -382,20 +393,30 @@ app.whenReady().then(() => {
     }
   })
 
-  ipcMain.on('tray', (_event, enabled) => {
+  ipcMain.on('tray', (event, enabled) => {
+    if (!fromMainWindow(event)) return
     trayOn = !!enabled
     buildTray()
   })
-  ipcMain.on('tray-labels', (_event, labels) => {
-    if (!labels || typeof labels !== 'object') return
-    trayLabels = { ...trayLabels, ...labels }
+  ipcMain.on('tray-labels', (event, labels) => {
+    if (!fromMainWindow(event) || !labels || typeof labels !== 'object') return
+    // Keep only known labels with text values; a bad value would make the tray menu fail to build.
+    for (const key of Object.keys(trayLabels)) {
+      if (typeof labels[key] === 'string' && labels[key]) trayLabels[key] = labels[key]
+    }
     if (tray) buildTray()
   })
-  ipcMain.on('state', (_event, state) => {
-    appState = state
+  ipcMain.on('state', (event, state) => {
+    if (!fromMainWindow(event) || !state || typeof state !== 'object') return
+    appState = {
+      status: typeof state.status === 'string' ? state.status : '',
+      connected: state.connected === true,
+      running: state.running === true,
+    }
     if (tray) buildTray()
   })
-  ipcMain.on('setScreen', (_event, screenId, displayId) => {
+  ipcMain.on('setScreen', (event, screenId, displayId) => {
+    if (!fromMainWindow(event)) return
     if (typeof screenId !== 'string') {
       console.warn('Ignored an invalid screen selection.')
       return
@@ -403,7 +424,8 @@ app.whenReady().then(() => {
     selectedScreen = screenId
     selectedDisplay = typeof displayId === 'string' ? displayId : ''
   })
-  ipcMain.on('manual-pick', () => {
+  ipcMain.on('manual-pick', (event) => {
+    if (!fromMainWindow(event)) return
     staleAutoRequest = false
   })
 

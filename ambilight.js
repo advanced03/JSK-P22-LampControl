@@ -127,8 +127,33 @@ function showRange(id, value) {
   input.style.setProperty('--p', `${(value - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
 }
 
+// The main brightness slider (Color page) and the one on this page show the same value.
+function showMainBrightness(value) {
+  const input = $('mainBrightness');
+  const level = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+  input.value = level;
+  input.parentElement.querySelector('output').textContent = `${level}%`;
+  input.style.setProperty('--p', `${level}%`);
+}
+
+function updateBrightnessControls() {
+  // Fixed brightness uses the main brightness; dynamic brightness uses the limits.
+  $('dynamic-controls').hidden = !settings.dynamicBrightness;
+  $('fixed-controls').hidden = settings.dynamicBrightness;
+}
+
 function bindSettings() {
-  $('dynamic-controls').hidden = !settings.dynamicBrightness
+  updateBrightnessControls();
+  showMainBrightness(window.lampControl.brightness);
+  $('mainBrightness').addEventListener('input', () => {
+    const level = Number($('mainBrightness').value);
+    showMainBrightness(level);
+    window.lampControl.setBrightness(level);
+  });
+  const mainSlider = document.getElementById('bright');
+  if (mainSlider) {
+    mainSlider.addEventListener('input', () => showMainBrightness(mainSlider.value));
+  }
   const settingIds = [
     'bars', 'dominant', 'dynamicBrightness',
     'fps', 'smooth', 'vivid', 'bright', 'minLevel'
@@ -155,7 +180,7 @@ function bindSettings() {
         ? Number(input.value)
         : input.value;
       if (id === 'dynamicBrightness') {
-        $('dynamic-controls').hidden = !settings.dynamicBrightness;
+        updateBrightnessControls();
         if (running) {
           window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
           forceResend = true;
@@ -612,6 +637,10 @@ function updateConnection(connected, status) {
   wasConnected = connected;
   $('connection-status').textContent = status;
   $('start').disabled = !connected;
+  $('mainBrightness').disabled = !connected;
+  if (connected) {
+    showMainBrightness(window.lampControl.brightness);
+  }
   if (!connected) {
     if (running || starting) {
       // Resume after an unexpected disconnect.
@@ -627,13 +656,16 @@ function updateConnection(connected, status) {
       setStatus('status.stopped');
       refreshWizardColors();
     }
-    if (resumeAfterReconnect && window.lampControl.autoReconnect) {
+    if (resumeAfterReconnect) {
+      // The request belongs to the session that dropped: use it once, and only with auto-reconnect on.
       resumeAfterReconnect = false;
-      setTimeout(() => {
-        if (!running && !starting && window.lampControl.connected) {
-          toggleSync();
-        }
-      }, 1500);
+      if (window.lampControl.autoReconnect) {
+        setTimeout(() => {
+          if (!running && !starting && window.lampControl.connected) {
+            toggleSync();
+          }
+        }, 1500);
+      }
     }
   }
 }

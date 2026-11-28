@@ -252,7 +252,11 @@
     const LAST_DEVICE_ID_KEY = 'lamp-last-device-id'
     const AUTO_RECONNECT_MAX_DELAY = 30000
     const AUTO_RECONNECT_BASE_DELAY = 1500
-    let ch = null, dev = null, busy = false, pending = null
+    let ch = null, dev = null, busy = false
+    // Newest queued command per kind. Different kinds (power, brightness, color...) must never replace each other.
+    const pendingWrites = new Map()
+    const commandKind = (bytes) => bytes[1] + ':' + bytes[2]
+    let brightnessRestorePending = false
     let automaticConnectPending = false
     let automaticReconnectAttempts = 0
     let automaticReconnectTimer = null
@@ -261,6 +265,7 @@
     let activeEffect = false
     let selectedColor = [255, 255, 255]
     let ambilightRunning = false
+    let ambilightDynamic = false
     let ambilightSending = false
     const ambilightConnectionListeners = new Set()
     let connectionStatusKey = 'connection.disconnected', connectionStatusValues = {}
@@ -279,11 +284,39 @@
       $('connect').textContent = i18n.t(key)
     }
     setConnectionStatus(connectionStatusKey)
+    // While Ambilight syncs it owns the lamp's color: controls that would change color, effect, music mode or
+    // power are disabled. The brightness slider stays usable unless dynamic brightness controls the lamp.
+    const syncLocked = () => ambilightRunning && !!ch
+    const SYNC_LOCKED_IDS = ['on', 'off', 'hex', 'speed', 'stopEffect', 'micOn', 'micOff', 'eq', 'sens']
+    function enforceSyncLock() {
+      if (!syncLocked()) return
+      SYNC_LOCKED_IDS.forEach((id) => $(id).disabled = true)
+      document.querySelectorAll('#fx button').forEach((button) => button.disabled = true)
+      $('bright').disabled = ambilightDynamic
+    }
+    function applyAmbilightLock() {
+      const locked = syncLocked()
+      document.body.classList.toggle('sync-locked', locked)
+      document.querySelectorAll('.sync-lock-note').forEach((note) => note.hidden = !locked)
+      $('wheel').setAttribute('aria-disabled', String(locked || activeEffect))
+      $('wheel').tabIndex = locked || activeEffect ? -1 : 0
+      if (!locked) {
+        renderPower()
+        renderMic()
+        renderEffectState()
+        $('speed').disabled = !ch
+        $('bright').disabled = !ch
+        $('eq').disabled = $('sens').disabled = !ch || noMic
+        document.querySelectorAll('#fx button').forEach((button) => button.disabled = false)
+      }
+      enforceSyncLock()
+    }
     const ctl = ['on', 'off', 'hex', 'bright', 'speed', 'q']
     const setEnabled = (v) => {
       ctl.forEach((i) => $(i).disabled = !v)
       document.querySelectorAll('.needs').forEach((b) => b.disabled = !v)
       renderEffectState()
+      enforceSyncLock()
     }
     const P = window.LampProtocol
     const cmd = {
@@ -315,19 +348,23 @@
       gattQueue = result.catch(() => {})
       return result
     }
+    // A failed write after the lamp has gone is already reported as a disconnect.
+    function reportWriteError(error) {
+      if (ch) reportConnectionError('connection.writeFailed', error)
+    }
     async function send(bytes) {
       // Ignore writes after disconnect without stopping screen sync.
       if (!ch) return
       if (!ambilightSending && window.ambilight) {
         window.ambilight.stop()
       }
-      pending = bytes
+      pendingWrites.set(commandKind(bytes), bytes)
       if (busy) return
       busy = true
       try {
-        while (pending && ch) {
-          const b = pending
-          pending = null
+        while (pendingWrites.size && ch) {
+          const [kind, b] = pendingWrites.entries().next().value
+          pendingWrites.delete(kind)
           await gatt(() => {
             if (!ch) throw new Error('The lamp disconnected')
             return ch.writeValueWithoutResponse(new Uint8Array(b))
@@ -335,7 +372,8 @@
           await new Promise((r) => setTimeout(r, 40))
         }
       } catch (e) {
-        reportConnectionError('connection.writeFailed', e)
+        pendingWrites.clear()
+        reportWriteError(e)
       }
       busy = false
     }
@@ -346,7 +384,7 @@
         if (!ch) throw new Error('The lamp disconnected')
         await ch.writeValueWithoutResponse(new Uint8Array(bytes))
         await new Promise((r) => setTimeout(r, 40))
-      }).catch((e) => reportConnectionError('connection.writeFailed', e))
+      }).catch(reportWriteError)
     }
     // Color wheel: angle = hue, distance from centre = saturation
     const cv = $('wheel'), R = 130
@@ -375,13 +413,13 @@
     }
     let drag = false
     cv.onpointerdown = (e) => {
-      if (!ch || activeEffect) return
+      if (!ch || activeEffect || syncLocked()) return
       drag = true
       cv.setPointerCapture(e.pointerId)
       pick(e)
     }
     cv.onpointermove = (e) => {
-      if (drag && !activeEffect) pick(e)
+      if (drag && !activeEffect && !syncLocked()) pick(e)
     }
     cv.onpointerup = cv.onpointercancel = cv.onlostpointercapture = () => drag = false
     function rgb2hsv(r, g, b) {
@@ -395,7 +433,7 @@
     }
     // Keyboard: left/right change hue, up/down change saturation (hold Shift for bigger steps)
     cv.onkeydown = (e) => {
-      if (!ch || activeEffect) return
+      if (!ch || activeEffect || syncLocked()) return
       let [h, s] = rgb2hsv(...selectedColor)
       const hueStep = e.shiftKey ? 15 : 5, satStep = e.shiftKey ? 0.2 : 0.05
       if (e.key === 'ArrowRight') h += hueStep
@@ -407,7 +445,7 @@
       applyRGB(...hsv2rgb((h + 360) % 360, Math.max(0, Math.min(1, s)), 1))
     }
     $('hex').oninput = (e) => {
-      if (activeEffect) return
+      if (activeEffect || syncLocked()) return
       const v = e.target.value.trim()
       if (/^#?[0-9a-fA-F]{6}$/.test(v)) {
         const h = v.replace('#', '')
@@ -415,11 +453,26 @@
       }
     }
 
+    // Sets the main brightness. Ambilight (fixed brightness) may change it while it runs without being stopped.
+    function setMainBrightness(level, keepSync) {
+      const value = Math.max(0, Math.min(100, Math.round(Number(level) || 0)))
+      $('bright').value = value
+      $('bv').textContent = value
+      if (!ch || (keepSync && ambilightDynamic)) return !!ch
+      ambilightSending = !!keepSync
+      try {
+        send(cmd.bright(value))
+      } finally {
+        ambilightSending = false
+      }
+      return true
+    }
     $('bright').oninput = (e) => {
-      $('bv').textContent = e.target.value
-      send(cmd.bright(+e.target.value))
+      if (syncLocked() && ambilightDynamic) return
+      setMainBrightness(+e.target.value, syncLocked())
     }
     $('speed').oninput = (e) => {
+      if (syncLocked()) return
       $('sv').textContent = e.target.value
       send(cmd.speed(+e.target.value))
     }
@@ -529,6 +582,7 @@
       $('hex').title = activeEffect ? i18n.t('effects.colorDisabled') : ''
       $('stopEffect').hidden = !activeEffect
       $('stopEffect').disabled = !ch || !activeEffect
+      enforceSyncLock()
     }
     function setActive() {
       curKey = null
@@ -539,7 +593,7 @@
       renderEffectState()
     }
     function stopActiveEffect() {
-      if (!ch || !activeEffect) return
+      if (!ch || !activeEffect || syncLocked()) return
       act(cmd.color(...selectedColor))
       setActive()
     }
@@ -555,8 +609,9 @@
         const key = (e.sc ? 's' : 'm') + e.id, b = document.createElement('button')
         b.textContent = i18n.effect(e.n)
         if (key === curKey) b.className = 'on'
+        b.disabled = syncLocked()
         b.onclick = () => {
-          if (!ch) return
+          if (!ch || syncLocked()) return
           curCmd = e.sc ? cmd.scene(e.id) : cmd.mode(e.id)
           act(curCmd)
           box.querySelectorAll('.on').forEach((x) => x.classList.remove('on'))
@@ -612,13 +667,14 @@
         : i18n.t('power.' + powerState)
       $('on').disabled = !ch || on
       $('off').disabled = !ch || powerState === 'off'
+      enforceSyncLock()
     }
     function setPower(v) {
       powerState = v
       renderPower()
     }
     function power(v) {
-      if (!ch) return
+      if (!ch || syncLocked()) return
       send(cmd.power(v))
       setPower(v ? 'on' : 'off')
       if (!v) setActive()
@@ -637,6 +693,7 @@
         : i18n.t('music.unknown')
       $('micOn').disabled = !ch || noMic || on
       $('micOff').disabled = !ch || noMic || micState === 'off'
+      enforceSyncLock()
     }
     function setMic(v) {
       micState = v
@@ -691,16 +748,15 @@
             send(cmd.color(red, green, blue))
           } else {
             const colorCommand = cmd.color(red, green, blue)
-            // Drop a queued older color so it cannot be written after this brightness + color pair.
-            pending = null
+            // Drop queued older values so they cannot be written after this brightness + color pair.
+            pendingWrites.delete(commandKind(colorCommand))
+            pendingWrites.delete(commandKind(cmd.bright(brightness)))
             gatt(async () => {
               await ch.writeValueWithoutResponse(new Uint8Array(cmd.bright(brightness)))
               await new Promise((resolve) => setTimeout(resolve, 40))
               await ch.writeValueWithoutResponse(new Uint8Array(colorCommand))
               await new Promise((resolve) => setTimeout(resolve, 40))
-            }).catch((error) => {
-              reportConnectionError('connection.writeFailed', error)
-            })
+            }).catch(reportWriteError)
           }
         } finally {
           ambilightSending = false
@@ -718,14 +774,23 @@
         }
         return true
       },
+      setBrightness(level) {
+        return setMainBrightness(level, true)
+      },
       onConnectionChange(callback) {
         ambilightConnectionListeners.add(callback)
         callback(!!ch, $('status').textContent)
       },
       setAmbilightRunning(running, dynamicBrightness = false) {
         ambilightRunning = running
+        ambilightDynamic = running && dynamicBrightness
+        applyAmbilightLock()
+        // Dynamic sync raises the lamp's own brightness to 100. If the lamp is gone when sync stops,
+        // the main brightness is written back after the next connection.
+        if (running && dynamicBrightness) brightnessRestorePending = true
         if (ch) {
           sendNow(cmd.bright(running && dynamicBrightness ? 100 : Number($('bright').value)))
+          if (!running) brightnessRestorePending = false
         }
         window.api.state({
           status: $('status').textContent,
@@ -735,15 +800,17 @@
       },
     }
     $('micOn').onclick = () => {
+      if (syncLocked()) return
       sendMany([micOnOff(true), eqCmd(+$('eq').value), sensCmd(+$('sens').value)])
       setMic('on')
     }
     $('micOff').onclick = () => {
+      if (syncLocked()) return
       send(micOnOff(false))
       setMic('off')
     }
     $('eq').onchange = () => {
-      if (micState === 'on') send(eqCmd(+$('eq').value))
+      if (micState === 'on' && !syncLocked()) send(eqCmd(+$('eq').value))
     }
     function resetStates() {
       setPower('unknown')
@@ -751,6 +818,7 @@
       timers.forEach((t) => t.reset())
     }
     $('sens').oninput = (e) => {
+      if (syncLocked()) return
       $('mv').textContent = e.target.value
       send(sensCmd(+e.target.value))
     }
@@ -884,15 +952,17 @@
     async function readTimers() {
       if (!ch || reading) return
       reading = true
-      for (let mode = 0; mode < 2; mode++) {
+      for (let mode = 0; mode < 2 && ch; mode++) {
         const t = timers[mode]
         t.say('schedule.reading')
         try {
           let ok = false
           for (let tries = 0; tries < 3 && !ok && ch; tries++) {
             const v = await gatt(async () => {
+              if (!ch) throw new Error('The lamp disconnected')
               await ch.writeValueWithoutResponse(new Uint8Array(P.timerQuery(mode)))
               await sleep(450 + tries * 450)
+              if (!ch) throw new Error('The lamp disconnected')
               const dv = await ch.readValue()
               return new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)
             })
@@ -915,6 +985,10 @@
     }
     function afterConnect() {
       sendNow(clk())
+      if (brightnessRestorePending && !ambilightRunning) {
+        brightnessRestorePending = false
+        sendNow(cmd.bright(Number($('bright').value)))
+      }
       noMic = /^MELK-(OE|OB|TX)/i.test(dev.name || '')
       if (noMic) {
         document.querySelectorAll('.mic').forEach((x) => x.disabled = true)
@@ -939,12 +1013,13 @@
       manualDisconnectRequested = false
       lastDisconnectManual = wasManuallyDisconnected
       ch = null
-      pending = null
+      pendingWrites.clear()
       setActive()
       setEnabled(false)
       resetStates()
       setConnectionButton('connection.reconnect')
       setConnectionStatus('connection.disconnectedStatus')
+      applyAmbilightLock()
       if (!wasManuallyDisconnected) scheduleAutomaticReconnect()
     }
     function rememberDevice(device) {
@@ -982,7 +1057,10 @@
         }
         setConnectionStatus('connection.connecting')
         const svc = await (await dev.gatt.connect()).getPrimaryService(SERVICE)
-        ch = await svc.getCharacteristic(CHAR)
+        const characteristic = await svc.getCharacteristic(CHAR)
+        // The lamp can drop while the services are still being discovered.
+        if (!dev.gatt.connected) throw new Error('GATT server disconnected')
+        ch = characteristic
         rememberDevice(dev)
         setEnabled(true)
         setConnectionButton('connection.disconnect')

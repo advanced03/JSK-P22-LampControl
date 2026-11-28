@@ -11,8 +11,6 @@
   const NEUTRAL_CHANNEL_SPREAD_THRESHOLD = 12
   const DOMINANT_COVERAGE_START = 0.03
   const DOMINANT_COVERAGE_FULL = 0.15
-  const BLACK_ENTER_LEVEL = 3
-  const BLACK_EXIT_LEVEL = 8
 
   const toLinear = new Float32Array(256)
   for (let i = 0; i < 256; i++) {
@@ -230,24 +228,6 @@
     return current.map((channel, index) => channel + (target[index] - channel) * blend)
   }
 
-  // Hysteresis prevents flicker near the black-scene threshold.
-  function createBlackDetector(enter = BLACK_ENTER_LEVEL, exit = BLACK_EXIT_LEVEL) {
-    let black = false
-    return {
-      update(color) {
-        const peak = Math.max(...color)
-        black = black ? peak <= exit : peak <= enter
-        return black
-      },
-      get active() {
-        return black
-      },
-      reset() {
-        black = false
-      },
-    }
-  }
-
   const GLITCH_FILTER_FRAMES = 3
 
   // Smooth flicker while allowing confirmed scene changes through.
@@ -410,7 +390,9 @@
     }
     const result = { ...settings }
     for (const [name, [low, high]] of Object.entries(ranges)) {
-      const value = Number(result[name])
+      // null, empty strings and booleans would otherwise turn into 0 or 1 instead of the default.
+      const raw = result[name]
+      const value = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN
       result[name] = Number.isFinite(value)
         ? Math.max(low, Math.min(high, value))
         : SETTINGS_DEFAULTS[name]
@@ -436,7 +418,6 @@
     smoothColor,
     createSmoother,
     smoothingTimeConstant,
-    createBlackDetector,
     createOutputStage,
     createEngine,
     sanitizeSettings,
