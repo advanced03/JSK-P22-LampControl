@@ -457,6 +457,7 @@
     function setMainBrightness(level, keepSync) {
       const value = Math.max(0, Math.min(100, Math.round(Number(level) || 0)))
       $('bright').value = value
+      $('bright').style.setProperty('--p', value + '%')
       $('bv').textContent = value
       if (!ch || (keepSync && ambilightDynamic)) return !!ch
       ambilightSending = !!keepSync
@@ -913,7 +914,7 @@
         say('schedule.summary', { time: tm.value, weeks: w, enabled: enb.checked })
       }
       enb.onchange = () => {
-        if (enb.checked && !weeks()) {
+        if (enb.checked && (!weeks() || !tm.value)) {
           enb.checked = false
           say('schedule.chooseTime')
           return
