@@ -41,6 +41,7 @@ const calibrationTests = [
 let wizardActive = false;
 let wizardStep = 0;
 let forceResend = false;
+let pendingSettingsResend = 0;
 let calibrationRevision = 0;
 let screenLocked = false;
 
@@ -183,8 +184,10 @@ function bindSettings() {
         updateBrightnessControls();
         if (running) {
           window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
-          forceResend = true;
         }
+      }
+      if (running && id !== 'fps') {
+        pendingSettingsResend = 3;
       }
       if (output) {
         output.textContent = `${settings[id]}${suffix(id)}`;
@@ -495,6 +498,7 @@ function stopSync() {
   loopId++;
   starting = false;
   running = false;
+  pendingSettingsResend = 0;
   stopCapture();
   $('start').textContent = i18n.translate('button.startSync');
   $('start').disabled = !window.lampControl.connected;
@@ -547,6 +551,9 @@ async function syncLoop(id) {
       const elapsed = Math.min((frameStart - previousFrameTime) / 1000, 1);
       previousFrameTime = frameStart;
       const result = engine.step(image.data, SYNC_FRAME_WIDTH, SYNC_FRAME_HEIGHT, settings, elapsed);
+      if (pendingSettingsResend > 0 && --pendingSettingsResend === 0) {
+        forceResend = true;
+      }
 
       const previewColor = result.preview.map(clampByte);
       const outputColor = result.output.map(clampByte);

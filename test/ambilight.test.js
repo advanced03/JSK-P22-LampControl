@@ -154,6 +154,24 @@ test('changing the main brightness during fixed sync keeps the sync running', as
   h.ambilight().stop()
 })
 
+test('a small color-intensity change is sent immediately during sync', async () => {
+  const h = makeHarness({
+    cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false },
+    scene: [120, 90, 90],
+  })
+  await startSync(h)
+  const previousColor = h.log.colors.at(-1).rgb
+
+  h.elements.vivid.value = '1'
+  h.elements.vivid.emit('input')
+  await sleep(250)
+
+  const updatedColor = h.log.colors.at(-1).rgb
+  assert.notDeepEqual(updatedColor, previousColor)
+  assert.equal(JSON.parse(h.storage.get('cfg')).vivid, 1)
+  h.ambilight().stop()
+})
+
 test('the main brightness slider follows the lamp connection', async () => {
   const h = makeHarness({})
   await sleep(20)

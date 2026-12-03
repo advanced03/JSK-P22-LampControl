@@ -307,7 +307,7 @@
         $('speed').disabled = !ch
         $('bright').disabled = !ch
         $('eq').disabled = $('sens').disabled = !ch || noMic
-        document.querySelectorAll('#fx button').forEach((button) => button.disabled = false)
+        document.querySelectorAll('#fx button').forEach((button) => button.disabled = !ch)
       }
       enforceSyncLock()
     }
@@ -610,7 +610,7 @@
         const key = (e.sc ? 's' : 'm') + e.id, b = document.createElement('button')
         b.textContent = i18n.effect(e.n)
         if (key === curKey) b.className = 'on'
-        b.disabled = syncLocked()
+        b.disabled = !ch || syncLocked()
         b.onclick = () => {
           if (!ch || syncLocked()) return
           curCmd = e.sc ? cmd.scene(e.id) : cmd.mode(e.id)
