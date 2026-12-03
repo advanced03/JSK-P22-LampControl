@@ -1,9 +1,10 @@
 # JSK-P22 Lamp Controller
 
-A Windows desktop app for controlling JSK-P22 / MELK Bluetooth LE lamps. Set colors and brightness, use effects and
-music sync, manage the lamp clock and schedules, and sync the lamp color to your screen with Ambilight. The resizable
-interface supports English, Dutch, Simplified Chinese, French, German, Spanish, Italian, and Brazilian Portuguese; the
-selected language is saved locally. Windows 11 may use Mica or Acrylic window materials.
+A Windows desktop app for controlling JSK-P22 / MELK Bluetooth LE lamps. Set colors and brightness, choose warm-to-cool
+white color temperatures, use effects and music sync, manage the lamp clock and schedules, and sync the lamp color to
+your screen with Ambilight. The resizable interface supports English, Dutch, Simplified Chinese, French, German, Spanish,
+Italian, and Brazilian Portuguese; the selected language is saved locally. Windows 11 may use Mica or Acrylic window
+materials.
 
 ## Requirements
 

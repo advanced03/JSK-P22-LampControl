@@ -27,6 +27,7 @@
     "appId": "local.lamp.control",
     "productName": "JSK-P22 Lamp Control",
     "artifactName": "${productName}.${ext}",
+    "electronLanguages": ["en-US", "de", "es", "fr", "it", "nl", "pt-BR", "zh-CN"],
     "npmRebuild": false,
     "files": [
       "main.js",

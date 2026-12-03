@@ -17,9 +17,6 @@ const path = require('path')
 const fs = require('fs')
 const os = require('os')
 app.commandLine.appendSwitch('enable-web-bluetooth')
-app.commandLine.appendSwitch('disable-renderer-backgrounding')
-app.commandLine.appendSwitch('disable-background-timer-throttling')
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
 // The lamp accepts one Bluetooth connection, so a second copy of the app can only get in the way.
 const gotLock = app.requestSingleInstanceLock()
@@ -83,7 +80,6 @@ function fluent(material, extra) {
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
-        backgroundThrottling: false,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
@@ -375,15 +371,19 @@ app.whenReady().then(() => {
         }
       }, 12000),
     }
+    let timeout = null
     try {
       const connected = await Promise.race([
         win.webContents.executeJavaScript('window.lampControl.connectAuto()', true),
-        new Promise((resolve) => setTimeout(() => resolve(false), 15000)),
+        new Promise((resolve) => {
+          timeout = setTimeout(() => resolve(false), 15000)
+        }),
       ])
       return { attempted: true, connected: !!connected }
     } catch (e) {
       return { attempted: true, connected: false }
     } finally {
+      clearTimeout(timeout)
       if (autoPick) {
         // Gave up without the lamp being picked: remember that a late chooser must not open a window.
         staleAutoRequest = true
@@ -412,6 +412,9 @@ app.whenReady().then(() => {
       status: typeof state.status === 'string' ? state.status : '',
       connected: state.connected === true,
       running: state.running === true,
+    }
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.setBackgroundThrottling(!appState.running)
     }
     if (tray) buildTray()
   })

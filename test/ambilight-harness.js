@@ -13,6 +13,7 @@ function makeHarness(options = {}) {
   if (options.cfg) storage.set('cfg', JSON.stringify(options.cfg))
   const elements = {}
   const log = { colors: [], brightness: [], stateRunning: [], statuses: [] }
+  const documentListeners = {}
 
   function makeElement(name) {
     const listeners = {}
@@ -57,7 +58,11 @@ function makeHarness(options = {}) {
       const name = id.replace(/^ambi-/, '')
       return (elements[name] ||= makeElement(name))
     },
-    addEventListener() {},
+    addEventListener(type, fn) { (documentListeners[type] ||= []).push(fn) },
+    dispatchEvent(event) {
+      ;(documentListeners[event.type] || []).forEach((fn) => fn(event))
+      return true
+    },
   }
 
   const W = 192, H = 108
@@ -76,6 +81,7 @@ function makeHarness(options = {}) {
     },
     lamp: { connected: true, brightness: 80, hardwareBrightness: 80, poweredOff: false, autoReconnect: true, disconnectedManually: false },
     screensResult: options.screens || [{ id: 'screen:0:0', label: 'A' }, { id: 'screen:1:0', label: 'B' }],
+    screenRequests: 0,
     setScreenCalls: [],
     connectionCb: null,
   }
@@ -126,7 +132,7 @@ function makeHarness(options = {}) {
     // unref'd so the watchdog interval of ambilight.js cannot keep the test process alive
     setInterval: (fn, ms) => setInterval(fn, ms).unref(),
     Promise, Math, Number, Array, Float32Array, Uint16Array, Object, Set, Map, JSON, Error, Event: class { constructor(type) { this.type = type } },
-    Option: class { constructor(label, id) { this.label = label; this.value = id } },
+    Option: class { constructor(label, id) { this.label = label; this.value = id; this.dataset = {} } },
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
@@ -143,7 +149,7 @@ function makeHarness(options = {}) {
   sandbox.i18n = { language: 'en' }
   sandbox.ambiI18n = { translate: (key) => key, setLanguage() {} }
   sandbox.api = {
-    screens: async () => harness.screensResult,
+    screens: async () => { harness.screenRequests++; return harness.screensResult },
     captureSource: async () => 'screen:0:0',
     setScreen: (id) => harness.setScreenCalls.push(id),
     onDisplayChange: (cb) => { harness.displayChange = cb },
@@ -157,6 +163,7 @@ function makeHarness(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'ambilight.js'), 'utf8'), context, { filename: 'ambilight.js' })
 
   harness.ambilight = () => context.ambilight
+  harness.pageChange = (page) => document.dispatchEvent({ type: 'pagechange', detail: { page } })
   harness.context = context
   return harness
 }

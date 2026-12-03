@@ -10,6 +10,22 @@ async function startSync(h) {
   await sleep(150)
 }
 
+test('screen enumeration is deferred until the Ambilight page opens and only runs once', async () => {
+  const h = makeHarness()
+  await sleep(20)
+  assert.equal(h.screenRequests, 0)
+
+  h.pageChange('pFx')
+  await sleep(20)
+  assert.equal(h.screenRequests, 0)
+
+  h.pageChange('pAmbi')
+  await sleep(20)
+  h.pageChange('pAmbi')
+  await sleep(20)
+  assert.equal(h.screenRequests, 1)
+})
+
 test('dynamic sync raises the hardware brightness cap and restores the main brightness when stopped', async () => {
   const h = makeHarness({ cfg: { dynamicBrightness: true, fps: 30, smooth: 0 }, scene: [0, 0, 0] })
   await startSync(h)

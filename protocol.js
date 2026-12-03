@@ -13,10 +13,29 @@
   const WEEK_ENABLED = 0x80 // bit 7 of the timer "weeks" byte; bits 0-6 are Monday to Sunday
   const clampByte = (value) => Math.max(0, Math.min(255, Math.round(Number(value) || 0)))
 
+  function kelvinToRgb(kelvin) {
+    const value = Number(kelvin)
+    const temperature = Math.max(1000, Math.min(40000, Number.isFinite(value) ? value : 4000)) / 100
+    let red, green, blue
+    if (temperature <= 66) {
+      red = 255
+      green = 99.4708025861 * Math.log(temperature) - 161.1195681661
+      blue = temperature <= 19
+        ? 0
+        : 138.5177312231 * Math.log(temperature - 10) - 305.0447927307
+    } else {
+      red = 329.698727446 * Math.pow(temperature - 60, -0.1332047592)
+      green = 288.1221695283 * Math.pow(temperature - 60, -0.0755148492)
+      blue = 255
+    }
+    return [red, green, blue].map(clampByte)
+  }
+
   return {
     CLOCK_WEEKDAY_ISO,
     WEEK_ENABLED,
     clampByte,
+    kelvinToRgb,
     power: (on) => [0x7e, 4, 4, +!!on, 0, +!!on, 0xff, 0, 0xef],
     // The last data byte is 0x10 for a normal color. The original app sends 0x20 instead for the fast, continuously
     // changing colors of its music mode; "streaming" selects that variant (experimental, not verified on the lamp).

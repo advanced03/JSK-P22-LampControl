@@ -25,6 +25,15 @@ test('values are clamped to a byte', () => {
   assert.deepEqual(P.color(NaN, undefined, null).slice(4, 7), [0, 0, 0])
 })
 
+test('color temperature maps to warm and cool white RGB values', () => {
+  const warm = P.kelvinToRgb(2700)
+  const cool = P.kelvinToRgb(6500)
+  assert.ok(warm[0] > warm[1] && warm[1] > warm[2])
+  assert.ok(Math.max(...cool) - Math.min(...cool) < 10)
+  assert.deepEqual(P.kelvinToRgb(0), P.kelvinToRgb(1000))
+  assert.deepEqual(P.kelvinToRgb(50000), P.kelvinToRgb(40000))
+})
+
 test('timer report parsing', () => {
   const report = [0x7e, 8, 0x82, 7, 30, 0, 1, 0x9f, 0xef]
   assert.deepEqual(P.parseTimerReport(report, 1), { hour: 7, minute: 30, weeks: 0x9f })

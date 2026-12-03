@@ -9,8 +9,8 @@
   const BAR_LEVEL = 10
   const NEUTRAL_SATURATION_THRESHOLD = 0.15
   const NEUTRAL_CHANNEL_SPREAD_THRESHOLD = 12
-  const DOMINANT_COVERAGE_START = 0.03
-  const DOMINANT_COVERAGE_FULL = 0.15
+  const DOMINANT_COVERAGE_START = 0.02
+  const DOMINANT_COVERAGE_FULL = 0.12
 
   const toLinear = new Float32Array(256)
   for (let i = 0; i < 256; i++) {
@@ -165,7 +165,7 @@
     }
     const originalSaturation = maximum ? delta / maximum : 0
     const neutralThreshold = maximum
-      ? Math.max(NEUTRAL_CHANNEL_SPREAD_THRESHOLD / (maximum * 255), NEUTRAL_SATURATION_THRESHOLD)
+      ? NEUTRAL_CHANNEL_SPREAD_THRESHOLD / (maximum * 255)
       : 1
     const boostProgress = Math.max(0, Math.min(
       1,

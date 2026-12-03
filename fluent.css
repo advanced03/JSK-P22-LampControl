@@ -374,10 +374,21 @@ input[type=checkbox]:checked:active::before {
   color: var(--on-accent);
 }
 /* colour page */
+.color-modes {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.color-modes button[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
 .wheelrow {
   display: flex;
   gap: 28px;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
 }
 canvas#wheel {
@@ -419,6 +430,40 @@ canvas#wheel {
   text-align: center;
   letter-spacing: .06em;
   font-size: 16px;
+}
+.white-temperature {
+  display: flex;
+  min-height: 260px;
+  align-items: center;
+  gap: 28px;
+}
+#white-temperature-controls[hidden] {
+  display: none;
+}
+.white-temperature-setting {
+  flex: 1;
+  min-width: 0;
+}
+.white-temperature-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 8px;
+  color: var(--ink2);
+}
+.white-temperature-range input {
+  flex: 1;
+  min-width: 80px;
+  width: auto;
+}
+.white-temperature-preview {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border: 1px solid var(--stroke-b);
+  border-radius: 8px;
+  background: var(--glow);
+  box-shadow: 0 0 36px -10px var(--glow);
 }
 /* effects */
 .search {
@@ -643,6 +688,18 @@ canvas#wheel {
   .hexcol {
     min-width: 0;
     flex: 1;
+  }
+  .white-temperature {
+    min-height: 180px;
+    gap: 12px;
+  }
+  .white-temperature-range {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .white-temperature-range input {
+    flex-basis: 100%;
+    order: 1;
   }
   #fx {
     grid-template-columns: repeat(auto-fill,minmax(min(100%,180px),1fr));

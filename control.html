@@ -12,7 +12,7 @@
     <div class="titlebar"><i>&#xEA80;</i><span data-i18n="app.title">JSK-P22 Lamp Control</span></div>
     <div class="app">
       <nav class="pane">
-        <div class="items" role="tablist">
+        <div class="items" role="tablist" aria-orientation="vertical">
           <button class="nav sel" data-page="pColor"><i>&#xE790;</i><span data-i18n="nav.color">Color</span></button>
           <button class="nav" data-page="pFx"><i>&#xE8B1;</i><span data-i18n="nav.effects">Effects</span></button>
           <button class="nav" data-page="pMic"><i>&#xE720;</i><span data-i18n="nav.music">Music</span></button>
@@ -21,7 +21,7 @@
           <button class="nav" data-page="pSettings"><i>&#xE713;</i><span data-i18n="nav.settings">Settings</span></button>
         </div>
         <div class="conn">
-          <div class="cs"><i>&#xE702;</i><span id="status">Not connected</span></div>
+          <div class="cs"><i>&#xE702;</i><span id="status" role="status" aria-live="polite" aria-atomic="true">Not connected</span></div>
           <button class="accent" id="connect" data-i18n="connection.connect">Connect</button>
           <button id="bluetoothSettings" data-i18n="connection.openBluetoothSettings" hidden>Open Bluetooth settings</button>
         </div>
@@ -39,18 +39,35 @@
           </div>
           <div class="card sc">
             <div>
-              <div class="t" data-i18n="brightness.title">Brightness</div>
+              <label class="t" for="bright" data-i18n="brightness.title">Brightness</label>
             </div>
             <div
               class="ctl"><input type="range" id="bright" min="0" max="100" value="100" disabled><span class="val" id="bv">100</span></div>
           </div>
           <h2 data-i18n="color.pick">Pick a color</h2>
           <div class="card">
-            <div class="wheelrow">
+            <div class="color-modes" role="group" data-i18n-attr="aria-label:color.modeSelect" aria-label="Color selection mode">
+              <button id="colorMode" type="button" aria-pressed="true" aria-controls="color-picker-controls" disabled data-i18n="color.modeColor">Color</button>
+              <button id="whiteMode" type="button" aria-pressed="false" aria-controls="white-temperature-controls" disabled data-i18n="color.modeWhite">White temperature</button>
+            </div>
+            <div class="wheelrow" id="color-picker-controls">
               <canvas id="wheel" width="260" height="260" tabindex="0" data-i18n-attr="aria-label:color.wheelLabel"
                 aria-label="Color wheel. Drag or use the arrow keys."></canvas>
               <div
                 class="hexcol"><div class="chip" id="chip"></div><input type="text" id="hex" value="#FFFFFF" maxlength="7" data-i18n-attr="aria-label:color.hexLabel" aria-label="Hex color" disabled></div>
+            </div>
+            <div id="white-temperature-controls" class="white-temperature" hidden>
+              <div class="white-temperature-setting">
+                <div class="t" data-i18n="color.temperature">Color temperature</div>
+                <div class="white-temperature-range">
+                  <span data-i18n="color.warmWhite">Warm</span>
+                  <input id="colorTemperature" type="range" min="2700" max="6500" step="100" value="4000" aria-label="White color temperature" data-i18n-attr="aria-label:color.temperatureAria">
+                  <span data-i18n="color.coolWhite">Cool</span>
+                </div>
+                <output id="colorTemperatureValue" for="colorTemperature">4000 K</output>
+                <p class="d" data-i18n="color.whiteApproximation">White is approximated by mixing the RGB channels.</p>
+              </div>
+              <div id="white-temperature-preview" class="white-temperature-preview" role="img" aria-label="White temperature preview" data-i18n-attr="aria-label:color.temperaturePreviewAria"></div>
             </div>
             <p id="effect-color-note" class="d effect-color-note" role="status" aria-live="polite" data-i18n="effects.colorDisabled" hidden>Stop the effect to pick a color.</p>
           </div>
@@ -63,7 +80,7 @@
             class="card sc"><div class="t" data-i18n="effects.nowPlaying">Now playing</div><span class="badge" id="cur">none</span><button id="stopEffect" type="button" data-i18n="effects.stop" hidden disabled>Stop effect</button></div>
           <div class="card sc">
             <div>
-              <div class="t" data-i18n="effects.speed">Effect speed</div>
+              <label class="t" for="speed" data-i18n="effects.speed">Effect speed</label>
             </div>
             <div
               class="ctl"><input type="range" id="speed" min="0" max="100" value="50" disabled><span class="val" id="sv">50</span></div>
@@ -74,13 +91,13 @@
             <div id="category-nav">
               <button class="cat-scroll" id="catsLeft" type="button" data-i18n-attr="aria-label:effects.scrollLeft"
                 aria-label="Scroll categories left">&#xE76B;</button>
-              <div id="cats" role="tablist" data-i18n-attr="aria-label:effects.categories"
+              <div id="cats" role="tablist" aria-orientation="horizontal" data-i18n-attr="aria-label:effects.categories"
                 aria-label="Effect categories"></div>
               <button class="cat-scroll" id="catsRight" type="button" data-i18n-attr="aria-label:effects.scrollRight"
                 aria-label="Scroll categories right">&#xE76C;</button>
             </div>
             <div id="cols" data-i18n-attr="aria-label:effects.colors" aria-label="Filter by color"></div>
-            <div id="fx"></div>
+            <div id="fx" role="tabpanel" tabindex="0" aria-labelledby="effect-category-0"></div>
           </div>
         </section>
 
@@ -96,10 +113,10 @@
               class="ctl"><span class="badge" id="micState">Unknown</span><button id="micOn" class="accent needs mic" disabled data-i18n="music.start">Start</button><button id="micOff" class="needs mic" disabled data-i18n="music.stop">Stop</button></div>
           </div>
           <div
-            class="card sc"><div><div class="t" data-i18n="music.mode">Mode</div><div class="d" data-i18n="music.modeDescription">How the lamp reacts to sound.</div></div><select id="eq" class="needs mic" disabled></select></div>
+            class="card sc"><div><label class="t" for="eq" data-i18n="music.mode">Mode</label><div class="d" data-i18n="music.modeDescription">How the lamp reacts to sound.</div></div><select id="eq" class="needs mic" disabled></select></div>
           <div class="card sc">
             <div>
-              <div class="t" data-i18n="music.sensitivity">Sensitivity</div>
+              <label class="t" for="sens" data-i18n="music.sensitivity">Sensitivity</label>
               <div class="d" data-i18n="music.sensitivityDescription">Higher sensitivity reacts to quieter sounds.</div>
             </div>
             <div
@@ -117,8 +134,8 @@
           <h1 data-ambi-i18n="sync.heading">Ambilight</h1>
           <div id="ambi-sw" role="img" aria-label="Current lamp color" data-ambi-i18n-aria-label="sync.preview"></div>
           <div class="ambi-top">
-            <div class="cs"><i>&#xE702;</i><span id="ambi-connection-status">Not connected</span></div>
-            <span id="ambi-sync-status" class="badge" data-ambi-i18n="status.notConnected">Not connected</span>
+            <div class="cs"><i>&#xE702;</i><span id="ambi-connection-status" role="status" aria-live="polite" aria-atomic="true">Not connected</span></div>
+            <span id="ambi-sync-status" class="badge" role="status" aria-live="polite" aria-atomic="true" data-ambi-i18n="status.notConnected">Not connected</span>
             <button class="accent" id="ambi-start" disabled data-ambi-i18n="button.startSync">Start sync</button>
           </div>
 

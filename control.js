@@ -264,6 +264,7 @@
     let lastDisconnectManual = false
     let activeEffect = false
     let selectedColor = [255, 255, 255]
+    let colorMode = 'color'
     let ambilightRunning = false
     let ambilightDynamic = false
     let ambilightSending = false
@@ -287,7 +288,10 @@
     // While Ambilight syncs it owns the lamp's color: controls that would change color, effect, music mode or
     // power are disabled. The brightness slider stays usable unless dynamic brightness controls the lamp.
     const syncLocked = () => ambilightRunning && !!ch
-    const SYNC_LOCKED_IDS = ['on', 'off', 'hex', 'speed', 'stopEffect', 'micOn', 'micOff', 'eq', 'sens']
+    const SYNC_LOCKED_IDS = [
+      'on', 'off', 'hex', 'speed', 'stopEffect', 'micOn', 'micOff', 'eq', 'sens',
+      'colorMode', 'whiteMode', 'colorTemperature',
+    ]
     function enforceSyncLock() {
       if (!syncLocked()) return
       SYNC_LOCKED_IDS.forEach((id) => $(id).disabled = true)
@@ -404,6 +408,44 @@
       act(cmd.color(r, g, b))
       setActive(null)
     }
+    function renderColorModeControls() {
+      const whiteMode = colorMode === 'white'
+      $('color-picker-controls').hidden = whiteMode
+      $('white-temperature-controls').hidden = !whiteMode
+      $('colorMode').setAttribute('aria-pressed', String(!whiteMode))
+      $('whiteMode').setAttribute('aria-pressed', String(whiteMode))
+      const disabled = !ch || activeEffect || syncLocked()
+      $('colorMode').disabled = disabled
+      $('whiteMode').disabled = disabled
+      $('colorTemperature').disabled = disabled
+    }
+    function updateColorTemperature() {
+      const kelvin = Number($('colorTemperature').value)
+      const rgb = P.kelvinToRgb(kelvin)
+      $('colorTemperatureValue').textContent = `${kelvin} K`
+      $('colorTemperature').setAttribute('aria-valuetext', `${kelvin} K`)
+      $('white-temperature-preview').style.backgroundColor = `rgb(${rgb.join(', ')})`
+      return rgb
+    }
+    $('colorMode').addEventListener('click', () => {
+      if (!ch || activeEffect || syncLocked()) return
+      colorMode = 'color'
+      renderColorModeControls()
+    })
+    $('whiteMode').addEventListener('click', () => {
+      if (!ch || activeEffect || syncLocked()) return
+      colorMode = 'white'
+      renderColorModeControls()
+      applyRGB(...updateColorTemperature())
+    })
+    $('colorTemperature').addEventListener('input', () => {
+      const rgb = updateColorTemperature()
+      if (colorMode === 'white' && ch && !activeEffect && !syncLocked()) {
+        applyRGB(...rgb)
+      }
+    })
+    updateColorTemperature()
+    renderColorModeControls()
     function pick(e) {
       const rc = cv.getBoundingClientRect(), k = 260 / rc.width
       let dx = (e.clientX - rc.left) * k - R, dy = (e.clientY - rc.top) * k - R
@@ -497,28 +539,49 @@
       'category.scenes',
     ]
     let gi = -1
+    function selectCategory(index) {
+      gi = index - 1
+      const tabs = $('cats').querySelectorAll('[role="tab"]')
+      tabs.forEach((tab, tabIndex) => {
+        const selected = tabIndex === index
+        tab.classList.toggle('sel', selected)
+        tab.setAttribute('aria-selected', String(selected))
+        tab.tabIndex = selected ? 0 : -1
+      })
+      $('fx').setAttribute('aria-labelledby', `effect-category-${index}`)
+      render()
+    }
+
     function renderCategories() {
       $('cats').replaceChildren()
       ;[[i18n.t('effects.all'), ALL.length], ...G.map((g, index) => [i18n.t(categoryKeys[index]), g[1].length])].forEach(
         ([name, count], i) => {
           const b = document.createElement('button')
+          b.id = `effect-category-${i}`
           b.setAttribute('role', 'tab')
-          b.setAttribute('aria-selected', String(i === gi + 1))
+          b.setAttribute('aria-controls', 'fx')
+          const selected = i === gi + 1
+          b.setAttribute('aria-selected', String(selected))
+          b.tabIndex = selected ? 0 : -1
           b.innerHTML = name + '<small>' + count + '</small>'
-          b.onclick = () => {
-            gi = i - 1
-            document.querySelectorAll('#cats button').forEach((x) => {
-              x.classList.remove('sel')
-              x.setAttribute('aria-selected', 'false')
-            })
-            b.classList.add('sel')
-            b.setAttribute('aria-selected', 'true')
-            render()
-          }
+          b.addEventListener('click', () => selectCategory(i))
+          b.addEventListener('keydown', (event) => {
+            const tabs = $('cats').querySelectorAll('[role="tab"]')
+            let nextIndex = -1
+            if (event.key === 'ArrowRight') nextIndex = (i + 1) % tabs.length
+            else if (event.key === 'ArrowLeft') nextIndex = (i - 1 + tabs.length) % tabs.length
+            else if (event.key === 'Home') nextIndex = 0
+            else if (event.key === 'End') nextIndex = tabs.length - 1
+            if (nextIndex < 0) return
+            event.preventDefault()
+            tabs[nextIndex].focus()
+            tabs[nextIndex].click()
+          })
           if (i === gi + 1) b.classList.add('sel')
           $('cats').appendChild(b)
         },
       )
+      $('fx').setAttribute('aria-labelledby', `effect-category-${gi + 1}`)
     }
     renderCategories()
     function updateCategoryArrows() {
@@ -542,6 +605,7 @@
     requestAnimationFrame(updateCategoryArrows)
     $('q').oninput = () => render()
     let curKey = null, curCmd = null, colF = null
+    let effectsRendered = false
     const colOK = (n) => {
       if (!colF) return true
       n = n.toLowerCase()
@@ -575,6 +639,7 @@
     renderColorFilters()
     function renderEffectState() {
       $('hex').disabled = !ch || activeEffect
+      renderColorModeControls()
       $('wheel').parentElement.classList.toggle('effect-active', activeEffect)
       $('wheel').setAttribute('aria-disabled', String(activeEffect))
       $('wheel').tabIndex = activeEffect ? -1 : 0
@@ -600,6 +665,7 @@
     }
     $('stopEffect').addEventListener('click', stopActiveEffect)
     function render() {
+      effectsRendered = true
       const q = $('q').value.trim().toLowerCase(), box = $('fx')
       box.innerHTML = ''
       const list = gi < 0 ? ALL : G[gi][1].map(([n, id]) => ({ n, id, sc: gi === G.length - 1 }))
@@ -626,7 +692,9 @@
       })
       if (!hits.length) box.textContent = i18n.t('effects.noMatches')
     }
-    render()
+    document.addEventListener('pagechange', (event) => {
+      if (event.detail.page === 'pFx' && !effectsRendered) render()
+    })
 
     // Mic, clock and schedule (commands decoded from the vendor app)
     const sendMany = (l) => {
@@ -854,6 +922,7 @@
         tm = d.querySelector('input[type=time]'),
         enb = d.querySelector('.enb'),
         st = d.querySelector('.st')
+      tm.setAttribute('aria-label', `${i18n.t(titleKey)} ${i18n.t('schedule.time')}`)
       let statusKey = 'music.unknown', statusValues = {}
       const renderStatus = () => {
         if (statusKey === 'schedule.summary') {
@@ -1201,7 +1270,7 @@
       updateTrayLabels()
       renderCategories()
       renderColorFilters()
-      render()
+      if (effectsRendered) render()
       updateCategoryArrows()
       renderPower()
       renderMic()
@@ -1213,6 +1282,10 @@
         card.querySelector('.enb').setAttribute(
           'aria-label',
           i18n.t(card.dataset.titleKey) + ' ' + i18n.t('schedule.enabled'),
+        )
+        card.querySelector('input[type=time]').setAttribute(
+          'aria-label',
+          i18n.t(card.dataset.titleKey) + ' ' + i18n.t('schedule.time'),
         )
         card.querySelector('.repeat-label').textContent = i18n.t('schedule.repeat')
         card.querySelectorAll('.days button').forEach((button) => {

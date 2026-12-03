@@ -478,18 +478,30 @@ async function recoverCapture() {
   }
 }
 
-// Detect streams that end without an event.
-setInterval(() => {
-  if (!running || recovering || starting) {
+let streamHealthTimer = null;
+
+function startStreamHealthCheck() {
+  if (streamHealthTimer) {
     return;
   }
-  const tracks = stream ? stream.getVideoTracks() : [];
-  if (!stream || tracks.length === 0 || tracks.every(track => track.readyState === 'ended')) {
-    recoverCapture();
-  }
-}, 2000);
+  streamHealthTimer = setInterval(() => {
+    if (!running || recovering || starting) {
+      return;
+    }
+    const tracks = stream ? stream.getVideoTracks() : [];
+    if (!stream || tracks.length === 0 || tracks.every(track => track.readyState === 'ended')) {
+      recoverCapture();
+    }
+  }, 2000);
+}
+
+function stopStreamHealthCheck() {
+  clearInterval(streamHealthTimer);
+  streamHealthTimer = null;
+}
 
 function stopSync() {
+  stopStreamHealthCheck();
   if (!running && !starting) {
     return;
   }
@@ -518,6 +530,7 @@ window.ambilight = {
 
 function beginSync() {
   running = true;
+  startStreamHealthCheck();
   $('start').textContent = i18n.translate('button.stopSync');
   window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
   setStatus('status.syncing');
@@ -617,6 +630,10 @@ async function toggleSync() {
   starting = true;
   $('start').disabled = true;
   try {
+    await populateScreens();
+    if (generation !== startGeneration) {
+      return;
+    }
     if (!await startCapture(generation) || generation !== startGeneration) {
       return;
     }
@@ -702,20 +719,39 @@ async function refreshScreens() {
     || screens.find(({ id }) => id === settings.screen)
     || screens[savedIndex >= 0 ? savedIndex : 0];
   select.value = match.id;
-  if (!settings.screen || !settings.display) {
+  if (!settings.screen || Number.isInteger(settings.screen)) {
     settings.screen = match.id;
     settings.display = displayOf(match.id);
+    saveSettings();
+  } else if (!settings.display && screens.some(({ id }) => id === settings.screen)) {
+    settings.display = displayOf(settings.screen);
     saveSettings();
   }
   window.api.setScreen(match.id, displayOf(match.id));
 }
 
-async function populateScreens() {
-  try {
-    await refreshScreens();
-  } catch (error) {
-    setStatus('status.screensFailed', { message: error.message });
+let screensLoaded = false;
+let screensRequest = null;
+
+function populateScreens() {
+  if (screensLoaded) {
+    return Promise.resolve(true);
   }
+  if (!screensRequest) {
+    screensRequest = refreshScreens()
+      .then(() => {
+        screensLoaded = true;
+        return true;
+      })
+      .catch(error => {
+        setStatus('status.screensFailed', { message: error.message });
+        return false;
+      })
+      .finally(() => {
+        screensRequest = null;
+      });
+  }
+  return screensRequest;
 }
 
 bindSettings();
@@ -793,5 +829,9 @@ window.api.onUnlock(() => {
   setTimeout(recoverCapture, 1500);
 });
 
-populateScreens();
+document.addEventListener('pagechange', (event) => {
+  if (event.detail.page === 'pAmbi') {
+    void populateScreens();
+  }
+});
 })();

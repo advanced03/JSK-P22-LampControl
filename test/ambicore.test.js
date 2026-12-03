@@ -63,6 +63,24 @@ test('dominant colors: small accent barely tints a gray screen, large vivid area
   assert.ok(spread(dominant) > spread(plain))
 })
 
+test('dominant colors give a modestly sized bright accent more influence', () => {
+  const accent = frame((x) => (x < W * 0.05 ? [255, 60, 30] : [255, 255, 255]))
+  const plain = core.frameColor(accent, W, H)
+  const dominant = core.frameColor(accent, W, H, { dominant: true })
+  assert.ok(spread(dominant) > spread(plain) + 1.5)
+})
+
+test('color intensity boosts bright pastels without tinting pure white', () => {
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dominant: false }
+  const engine = core.createEngine()
+  const pastel = engine.step(solid([255, 230, 230]), W, H, settings, 0.05).preview
+  engine.reset()
+  const white = engine.step(solid([255, 255, 255]), W, H, settings, 0.05).preview
+
+  assert.ok(spread(pastel) > 25, `pastel was not strengthened: ${pastel}`)
+  assert.deepEqual(white.map(Math.round), [255, 255, 255])
+})
+
 test('gray and black scenes never produce a color tint, also while fading', () => {
   const out = simulate([[[0, 0, 0], 2], [[90, 90, 90], 2], [[0, 0, 0], 2], [[200, 200, 200], 2], [[6, 5, 4], 2]], { smooth: 50 })
   for (const rgb of out) assert.ok(spread(rgb) <= 1, `tinted output ${rgb}`)

@@ -37,6 +37,16 @@
   // Sidebar behaves as a tab list: roles, selected state, and Up/Down/Home/End to move between pages.
   const navigation = Array.from(document.querySelectorAll('.nav'))
   const pages = Array.from(document.querySelectorAll('.page'))
+  const navigationList = document.querySelector('.pane .items')
+
+  function updateNavigationOrientation() {
+    navigationList.setAttribute(
+      'aria-orientation',
+      window.matchMedia('(max-width: 760px)').matches ? 'horizontal' : 'vertical',
+    )
+  }
+  updateNavigationOrientation()
+  window.addEventListener('resize', updateNavigationOrientation)
 
   function selectPage(button, moveFocus) {
     navigation.forEach((item) => {
@@ -46,6 +56,9 @@
       item.tabIndex = selected ? 0 : -1
     })
     pages.forEach((page) => page.classList.toggle('on', page.id === button.dataset.page))
+    document.dispatchEvent(new CustomEvent('pagechange', {
+      detail: { page: button.dataset.page },
+    }))
     if (moveFocus) button.focus()
   }
 
