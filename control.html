@@ -65,7 +65,6 @@
                   <span data-i18n="color.coolWhite">Cool</span>
                 </div>
                 <output id="colorTemperatureValue" for="colorTemperature">4000 K</output>
-                <p class="d" data-i18n="color.whiteApproximation">White is approximated by mixing the RGB channels.</p>
               </div>
               <div id="white-temperature-preview" class="white-temperature-preview" role="img" aria-label="White temperature preview" data-i18n-attr="aria-label:color.temperaturePreviewAria"></div>
             </div>
@@ -153,14 +152,6 @@
             </div>
             <input type="checkbox" id="ambi-bars" aria-label="Ignore black bars" data-ambi-i18n-aria-label="capture.ignoreBarsAria">
           </div>
-          <div class="card sc">
-            <div>
-              <div class="t" data-ambi-i18n="capture.dominant">Favor dominant colors</div>
-              <div class="d" data-ambi-i18n="capture.dominantDescription">Favor strong colors over gray areas.</div>
-            </div>
-            <input type="checkbox" id="ambi-dominant" aria-label="Favor dominant colors" data-ambi-i18n-aria-label="capture.dominant">
-          </div>
-
           <div class="ambi-section-heading">
             <h2 data-ambi-i18n="section.calibration">Color calibration</h2>
             <div class="ambi-actions">
@@ -219,8 +210,8 @@
             <div class="ctl"><input type="range" id="ambi-smooth" min="0" max="100" aria-label="Smoothing" data-ambi-i18n-aria-label="response.smoothingAria"><output for="ambi-smooth"></output></div>
           </div>
           <div class="card sc">
-            <div class="t" data-ambi-i18n="response.vividness">Color intensity</div>
-            <div class="ctl"><input type="range" id="ambi-vivid" min="0" max="100" aria-label="Color intensity" data-ambi-i18n-aria-label="response.vividness"><output for="ambi-vivid"></output></div>
+            <div class="t" data-ambi-i18n="response.intensityBoost">Color intensity boost</div>
+            <div class="ctl"><input type="range" id="ambi-vivid" min="0" max="100" aria-label="Color intensity boost" data-ambi-i18n-aria-label="response.intensityBoost"><output for="ambi-vivid"></output></div>
           </div>
         </section>
 
@@ -243,6 +234,12 @@
               <div class="t" data-i18n="settings.autoConnectTitle">Automatically reconnect to the last connected lamp</div>
             </div>
             <input id="autoConnect" type="checkbox" data-i18n-attr="aria-label:settings.autoConnectTitle" aria-label="Automatically reconnect to the last lamp">
+          </label>
+          <label class="card sc setting-toggle">
+            <div>
+              <div class="t" data-i18n="settings.autoTurnOnTitle">Turn on the lamp when the app launches</div>
+            </div>
+            <input id="autoTurnOn" type="checkbox" data-i18n-attr="aria-label:settings.autoTurnOnTitle" aria-label="Turn on the lamp when the app launches">
           </label>
         </section>
       </main>

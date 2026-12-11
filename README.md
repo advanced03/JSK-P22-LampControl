@@ -24,7 +24,7 @@ npm run build:installer
 `npm run build` creates a portable Windows x64 executable in `dist/`; `npm run build:installer` creates an NSIS
 installer instead, which starts faster because nothing has to be unpacked on every launch. Electron Builder embeds the
 app icon; neither is digitally signed, so Windows SmartScreen may warn on first run. `npm test` needs no dependencies
-and checks the Bluetooth protocol builders, the Ambilight color pipeline (black bars, dominant colors, smoothing,
+and checks the Bluetooth protocol builders, the Ambilight color pipeline (black bars, vivid-area weighting, smoothing,
 the dim-scene behavior, settings repair), and that every language has every translation.
 
 ## Screenshots
@@ -44,10 +44,9 @@ the dim-scene behavior, settings repair), and that every language has every tran
 
 Open **Ambilight** in the sidebar, connect to the lamp with the app's shared **Connect** button, select a display, and
 choose **Start sync**. The app samples the selected screen and sends a representative color to the lamp. Colors are
-averaged in screen RGB so every pixel contributes evenly; **Favor dominant colors** (on by default) instead gives vivid
-areas more weight while preserving the scene's overall brightness. That extra weight fades in with the amount of the
-screen covered by color, so small colored UI accents do not tint an otherwise monochrome screen. Near-gray colors are
-protected from strong vividness boosts. The preview shows the color before lamp calibration is applied.
+weighted so vivid areas influence the representative color more than neutral areas while preserving overall scene
+brightness. The color-intensity boost strengthens colorful scenes while protecting near-gray colors from unwanted tints.
+The preview shows the color before lamp calibration is applied.
 
 Ambilight settings let you:
 
@@ -55,7 +54,7 @@ Ambilight settings let you:
   defeat the detection.
 - Calibrate red, green, and blue output independently; use the calibration wizard to compare test colors with the
   preview.
-- Tune update rate, smoothing, vividness, and brightness to balance responsiveness and appearance.
+- Tune update rate, smoothing, color-intensity boost, and brightness to balance responsiveness and appearance.
 - Smoothing averages out fast flicker (flashes, strobing, quickly changing scenes) instead of passing it on. A real scene
   change is recognized after a short confirmation time and then glides over smoothly. Higher values wait longer and glide
   slower; 0 sends the raw color.
@@ -67,6 +66,8 @@ Ambilight settings let you:
 - Only one copy of the app can run at a time; starting a second one brings the first to the front.
 - Automatic reconnect keeps retrying (backing off to 30 seconds) while the lamp is out of reach. The app remembers the
   last lamp itself, so reconnecting works after a restart without showing the device picker.
+- Enable **Turn on the lamp when the app launches** to connect to the remembered lamp and send its power-on command
+  when the app starts.
 - Connect to the lamp whose Bluetooth name starts with `MELK`. Close other apps connected to it first; the lamp
   typically accepts only one connection at a time.
 - `main.js` creates the window and handles display capture; `preload.js` exposes the renderer API; `control.html` /

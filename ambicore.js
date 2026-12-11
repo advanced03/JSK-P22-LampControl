@@ -4,7 +4,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.AmbiCore = api
 })(typeof self !== 'undefined' ? self : this, function () {
-  const SETTINGS_VERSION = 5
+  const SETTINGS_VERSION = 7
   // Pixels above this level count as picture content.
   const BAR_LEVEL = 10
   const NEUTRAL_SATURATION_THRESHOLD = 0.15
@@ -84,7 +84,6 @@
       if (bars) ({ left, right, top, bottom } = bars)
     }
 
-    let plainR = 0, plainG = 0, plainB = 0
     let linearR = 0, linearG = 0, linearB = 0
     let weightedR = 0, weightedG = 0, weightedB = 0, weightTotal = 0
     let chromaticCount = 0
@@ -93,36 +92,28 @@
       for (let x = left; x <= right; x++) {
         const i = (y * width + x) * 4
         const r = data[i], g = data[i + 1], b = data[i + 2]
-        plainR += r
-        plainG += g
-        plainB += b
         count++
-        if (options.dominant) {
-          const lr = toLinear[r], lg = toLinear[g], lb = toLinear[b]
-          linearR += lr
-          linearG += lg
-          linearB += lb
-          const max = Math.max(r, g, b)
-          const min = Math.min(r, g, b)
-          const saturation = max ? (max - min) / max : 0
-          if (
-            saturation > NEUTRAL_SATURATION_THRESHOLD
-            && max - min > NEUTRAL_CHANNEL_SPREAD_THRESHOLD
-          ) {
-            chromaticCount++
-          }
-          const weight = 0.1 + 0.9 * saturation * (max / 255)
-          weightedR += lr * weight
-          weightedG += lg * weight
-          weightedB += lb * weight
-          weightTotal += weight
+        const lr = toLinear[r], lg = toLinear[g], lb = toLinear[b]
+        linearR += lr
+        linearG += lg
+        linearB += lb
+        const max = Math.max(r, g, b)
+        const min = Math.min(r, g, b)
+        const saturation = max ? (max - min) / max : 0
+        if (
+          saturation > NEUTRAL_SATURATION_THRESHOLD
+          && max - min > NEUTRAL_CHANNEL_SPREAD_THRESHOLD
+        ) {
+          chromaticCount++
         }
+        const weight = 0.1 + 0.9 * saturation * (max / 255)
+        weightedR += lr * weight
+        weightedG += lg * weight
+        weightedB += lb * weight
+        weightTotal += weight
       }
     }
     if (!count) return [0, 0, 0]
-
-    const plain = [plainR / count, plainG / count, plainB / count]
-    if (!options.dominant || weightTotal === 0) return plain
 
     const linearPlain = [linearR / count, linearG / count, linearB / count]
     let result = linearPlain
@@ -133,7 +124,7 @@
         let scale = luminance(...linearPlain) / weightedLum
         const peak = Math.max(...weighted) * scale
         if (peak > 1) scale /= peak
-        const dominant = weighted.map((channel) => channel * scale)
+        const weightedColor = weighted.map((channel) => channel * scale)
         const coverage = chromaticCount / count
         const progress = Math.max(0, Math.min(
           1,
@@ -142,7 +133,7 @@
         ))
         const strength = progress * progress * (3 - 2 * progress)
         result = linearPlain.map((channel, index) => (
-          channel + (dominant[index] - channel) * strength
+          channel + (weightedColor[index] - channel) * strength
         ))
       }
     }
@@ -333,7 +324,7 @@
       },
       // data is RGBA; preview and output are RGB values from 0 to 255.
       step(data, width, height, settings, elapsedSeconds) {
-        const sampled = frameColor(data, width, height, { ignoreBars: settings.bars, dominant: settings.dominant })
+        const sampled = frameColor(data, width, height, { ignoreBars: settings.bars })
         recent.push(grayGuard(vividify(sampled, settings.vivid)))
         if (recent.length > GLITCH_FILTER_FRAMES) recent.shift()
         const target = medianColor(recent)
@@ -346,10 +337,9 @@
   const SETTINGS_DEFAULTS = {
     version: SETTINGS_VERSION,
     bars: false,
-    dominant: true,
     fps: 20,
     smooth: 50,
-    vivid: 40,
+    vivid: 0,
     bright: 100,
     minLevel: DEFAULT_MIN_LEVEL_PERCENT,
     dynamicBrightness: false,
@@ -362,6 +352,9 @@
 
   function migrateSettings(saved) {
     const settings = saved && typeof saved === 'object' ? { ...saved } : {}
+    if (!(Number(settings.version) >= 7) && settings.vivid === 40) {
+      settings.vivid = SETTINGS_DEFAULTS.vivid
+    }
     if (typeof settings.dynamicBrightness !== 'boolean') {
       settings.dynamicBrightness = typeof settings.constantBrightness === 'boolean'
         ? !settings.constantBrightness
@@ -375,7 +368,7 @@
     if (!(Number(settings.version) >= 3)) delete settings.minLevel
     for (const obsolete of [
       'mode', 'captureMode', 'expressiveSensitivity', 'expressiveStrength', 'minimumBrightness',
-      'allowTurnOff', 'lowRed', 'lowGreen', 'lowBlue', 'hdr', 'hdramt',
+      'allowTurnOff', 'lowRed', 'lowGreen', 'lowBlue', 'hdr', 'hdramt', 'dominant',
     ]) {
       delete settings[obsolete]
     }
@@ -397,7 +390,7 @@
         ? Math.max(low, Math.min(high, value))
         : SETTINGS_DEFAULTS[name]
     }
-    for (const name of ['bars', 'dominant', 'dynamicBrightness']) {
+    for (const name of ['bars', 'dynamicBrightness']) {
       result[name] = typeof result[name] === 'boolean' ? result[name] : SETTINGS_DEFAULTS[name]
     }
     // Keep minimum at or below maximum.

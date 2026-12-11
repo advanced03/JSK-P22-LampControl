@@ -563,7 +563,10 @@
           const selected = i === gi + 1
           b.setAttribute('aria-selected', String(selected))
           b.tabIndex = selected ? 0 : -1
-          b.innerHTML = name + '<small>' + count + '</small>'
+          b.append(document.createTextNode(name))
+          const countLabel = document.createElement('small')
+          countLabel.textContent = String(count)
+          b.append(countLabel)
           b.addEventListener('click', () => selectCategory(i))
           b.addEventListener('keydown', (event) => {
             const tabs = $('cats').querySelectorAll('[role="tab"]')
@@ -667,7 +670,7 @@
     function render() {
       effectsRendered = true
       const q = $('q').value.trim().toLowerCase(), box = $('fx')
-      box.innerHTML = ''
+      box.replaceChildren()
       const list = gi < 0 ? ALL : G[gi][1].map(([n, id]) => ({ n, id, sc: gi === G.length - 1 }))
       const hits = list.filter((e) =>
         (e.n.toLowerCase().includes(q) || i18n.effect(e.n).toLowerCase().includes(q)) && colOK(e.n)
@@ -911,17 +914,40 @@
       const d = document.createElement('div')
       d.className = 'card'
       d.dataset.titleKey = titleKey
-      d.innerHTML = '<div class="tmh"><div class="t">' + i18n.t(titleKey) + '</div><span class="badge st">' +
-        i18n.t('music.unknown') +
-        '</span><label style="display:flex;gap:8px;align-items:center;color:var(--ink2);font-size:13px"><input type="checkbox" class="needs enb" disabled aria-label="' +
-        i18n.t(titleKey) + ' ' + i18n.t('schedule.enabled') + '"><span class="enabled-label">' +
-        i18n.t('schedule.enabled') +
-        '</span></label><input type="time" class="needs" disabled></div><div style="display:flex;align-items:center;gap:14px;margin-top:14px"><span class="repeat-label" style="color:var(--ink2);min-width:56px">' +
-        i18n.t('schedule.repeat') + '</span><div class="days"></div></div>'
-      const days = d.querySelector('.days'),
-        tm = d.querySelector('input[type=time]'),
-        enb = d.querySelector('.enb'),
-        st = d.querySelector('.st')
+      const header = document.createElement('div')
+      header.className = 'tmh'
+      const title = document.createElement('div')
+      title.className = 't'
+      title.textContent = i18n.t(titleKey)
+      const st = document.createElement('span')
+      st.className = 'badge st'
+      st.textContent = i18n.t('music.unknown')
+      const enabledLabel = document.createElement('label')
+      enabledLabel.className = 'timer-enabled'
+      const enb = document.createElement('input')
+      enb.type = 'checkbox'
+      enb.className = 'needs enb'
+      enb.disabled = true
+      enb.setAttribute('aria-label', `${i18n.t(titleKey)} ${i18n.t('schedule.enabled')}`)
+      const enabledText = document.createElement('span')
+      enabledText.className = 'enabled-label'
+      enabledText.textContent = i18n.t('schedule.enabled')
+      enabledLabel.append(enb, enabledText)
+      const tm = document.createElement('input')
+      tm.type = 'time'
+      tm.className = 'needs'
+      tm.disabled = true
+      header.append(title, st, enabledLabel, tm)
+
+      const repeatRow = document.createElement('div')
+      repeatRow.className = 'timer-repeat'
+      const repeatLabel = document.createElement('span')
+      repeatLabel.className = 'repeat-label'
+      repeatLabel.textContent = i18n.t('schedule.repeat')
+      const days = document.createElement('div')
+      days.className = 'days'
+      repeatRow.append(repeatLabel, days)
+      d.append(header, repeatRow)
       tm.setAttribute('aria-label', `${i18n.t(titleKey)} ${i18n.t('schedule.time')}`)
       let statusKey = 'music.unknown', statusValues = {}
       const renderStatus = () => {
@@ -1166,8 +1192,8 @@
         connecting = false
       }
     }
-    async function connectToLastDevice() {
-      if (automaticConnectPending || ch || !$('autoConnect').checked) return
+    async function connectToLastDevice(appLaunch = false) {
+      if (automaticConnectPending || ch || (!$('autoConnect').checked && !$('autoTurnOn').checked)) return
       if (!navigator.bluetooth) {
         setConnectionStatus('connection.noBluetooth')
         return
@@ -1185,12 +1211,16 @@
             console.warn('Could not list remembered Bluetooth devices.', error)
           }
         }
-        if (!$('autoConnect').checked || ch) return
+        if ((!$('autoConnect').checked && !$('autoTurnOn').checked) || ch) return
         if (lastDevice) {
           dev = lastDevice
           watchDeviceDisconnect(dev)
           setConnectionButton('connection.reconnect')
-          if (!await connect({ auto: true })) scheduleAutomaticReconnect()
+          if (!await connect({ auto: true })) {
+            scheduleAutomaticReconnect()
+          } else if (appLaunch && $('autoTurnOn').checked) {
+            power(true)
+          }
           return
         }
 
@@ -1201,6 +1231,9 @@
         if (!result.attempted) {
           setConnectionStatus('connection.autoConnectNoDevice')
           return
+        }
+        if (result.connected && ch && appLaunch && $('autoTurnOn').checked) {
+          power(true)
         }
         if (!result.connected && !ch) scheduleAutomaticReconnect()
       } catch (error) {
@@ -1263,6 +1296,10 @@
         automaticReconnectAttempts = 0
       }
     })
+    $('autoTurnOn').checked = localStorage.getItem('lamp-auto-turn-on') === 'true'
+    $('autoTurnOn').addEventListener('change', () => {
+      localStorage.setItem('lamp-auto-turn-on', String($('autoTurnOn').checked))
+    })
     window.api.onTrayToggle(() => $('connect').click())
     window.api.onTraySyncToggle(() => $('ambi-start').click())
     window.api.onTrayPower(power)
@@ -1301,5 +1338,5 @@
       setConnectionStatus(connectionStatusKey, connectionStatusValues)
       timers.forEach((timer) => timer.refresh())
     })
-    if ($('autoConnect').checked) connectToLastDevice()
+    if ($('autoConnect').checked || $('autoTurnOn').checked) connectToLastDevice(true)
     

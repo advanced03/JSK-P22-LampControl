@@ -4,7 +4,7 @@ const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
-const CHECKBOXES = new Set(['bars', 'dominant', 'dynamicBrightness'])
+const CHECKBOXES = new Set(['bars', 'dynamicBrightness'])
 const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'mainBrightness', 'cal-red', 'cal-green', 'cal-blue',
   'wizard-cal-red', 'wizard-cal-green', 'wizard-cal-blue'])
 

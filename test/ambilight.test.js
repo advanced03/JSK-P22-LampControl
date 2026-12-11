@@ -37,7 +37,7 @@ test('dynamic sync raises the hardware brightness cap and restores the main brig
 })
 
 test('fixed sync follows the main brightness while keeping scene colors vivid', async () => {
-  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false }, scene: [255, 255, 255] })
+  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0 }, scene: [255, 255, 255] })
   h.lamp.brightness = 25
   await startSync(h)
   assert.equal(h.lamp.hardwareBrightness, 25)
@@ -63,7 +63,7 @@ test('turning on dynamic brightness reveals its limits and raises the hardware c
 })
 
 test('the scene color is sent again after the calibration wizard closes', async () => {
-  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false }, scene: [120, 120, 200] })
+  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0 }, scene: [120, 120, 200] })
   await startSync(h)
   h.elements['open-calibration-wizard'].click()
   await sleep(120)
@@ -75,7 +75,7 @@ test('the scene color is sent again after the calibration wizard closes', async 
 })
 
 test('the calibration wizard ends after the five channel colors', async () => {
-  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false } })
+  const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0 } })
   await startSync(h)
   h.elements['open-calibration-wizard'].click()
   assert.equal(h.elements['wizard-progress'].textContent, 'wizard.progress')
@@ -172,7 +172,7 @@ test('changing the main brightness during fixed sync keeps the sync running', as
 
 test('a small color-intensity change is sent immediately during sync', async () => {
   const h = makeHarness({
-    cfg: { fps: 30, smooth: 0, vivid: 0, dominant: false },
+    cfg: { fps: 30, smooth: 0, vivid: 0 },
     scene: [120, 90, 90],
   })
   await startSync(h)

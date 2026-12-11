@@ -156,7 +156,7 @@ function bindSettings() {
     mainSlider.addEventListener('input', () => showMainBrightness(mainSlider.value));
   }
   const settingIds = [
-    'bars', 'dominant', 'dynamicBrightness',
+    'bars', 'dynamicBrightness',
     'fps', 'smooth', 'vivid', 'bright', 'minLevel'
   ];
   const suffix = valueSuffix;

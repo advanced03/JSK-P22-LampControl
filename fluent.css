@@ -391,6 +391,9 @@ input[type=checkbox]:checked:active::before {
   justify-content: center;
   flex-wrap: wrap;
 }
+.wheelrow[hidden] {
+  display: none;
+}
 canvas#wheel {
   width: 260px;
   height: 260px;
@@ -455,6 +458,9 @@ canvas#wheel {
   flex: 1;
   min-width: 80px;
   width: auto;
+}
+#colorTemperature::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #ffb66e 0%, #fff3dc 42%, #d7e7ff 100%);
 }
 .white-temperature-preview {
   width: 64px;
@@ -606,6 +612,23 @@ canvas#wheel {
 .tmh .t {
   flex: 1;
   min-width: 120px;
+}
+.timer-enabled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.timer-repeat {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.timer-repeat .repeat-label {
+  min-width: 56px;
+  color: var(--ink2);
 }
 .row {
   display: flex;

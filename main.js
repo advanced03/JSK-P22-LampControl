@@ -16,7 +16,11 @@ const {
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
+const { pathToFileURL } = require('url')
 app.commandLine.appendSwitch('enable-web-bluetooth')
+
+const CONTROL_PAGE_URL = pathToFileURL(path.join(__dirname, 'control.html')).href
+const PICKER_PAGE_URL = pathToFileURL(path.join(__dirname, 'picker.html')).href
 
 // The lamp accepts one Bluetooth connection, so a second copy of the app can only get in the way.
 const gotLock = app.requestSingleInstanceLock()
@@ -24,10 +28,22 @@ if (!gotLock) app.quit()
 app.on('second-instance', () => showWin())
 
 // The app only ever shows its own local pages. Refuse to navigate anywhere else or to open new windows.
+function isExpectedAppPage(contents, url) {
+  let expectedUrl = null
+  if (win && !win.isDestroyed() && contents === win.webContents) expectedUrl = CONTROL_PAGE_URL
+  else if (picker && !picker.isDestroyed() && contents === picker.webContents) expectedUrl = PICKER_PAGE_URL
+  if (!expectedUrl || typeof url !== 'string') return false
+  try {
+    return new URL(url).href === expectedUrl
+  } catch {
+    return false
+  }
+}
+
 app.on('web-contents-created', (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file:')) event.preventDefault()
+    if (!isExpectedAppPage(contents, url)) event.preventDefault()
   })
 })
 
@@ -291,17 +307,23 @@ app.whenReady().then(() => {
     })
   }
 
-  // Grant permissions (screen capture, Bluetooth) only to the app's own local pages, never to remote origins.
-  const trusted = (origin) => !origin || origin === 'null' || origin.startsWith('file:')
-  defaultSession.setPermissionCheckHandler((_webContents, _permission, origin, details) => (
-    trusted((details && details.requestingUrl) || origin)
+  // Permissions are limited to the exact app documents, not arbitrary local file URLs.
+  defaultSession.setPermissionCheckHandler((webContents, _permission, _origin, details) => (
+    isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL())
   ))
-  defaultSession.setPermissionRequestHandler((_webContents, _permission, callback, details) => (
-    callback(trusted(details && details.requestingUrl))
+  defaultSession.setPermissionRequestHandler((webContents, _permission, callback, details) => (
+    callback(isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL()))
   ))
-  defaultSession.setDevicePermissionHandler((details) => trusted(details && details.origin))
+  defaultSession.setDevicePermissionHandler((details) => {
+    if (!win || win.isDestroyed() || !isExpectedAppPage(win.webContents, win.webContents.getURL())) return false
+    const origin = details && details.origin
+    return origin === 'file://' || origin === 'null' || isExpectedAppPage(win.webContents, origin)
+  })
 
-  ipcMain.handle('env', () => env())
+  ipcMain.handle('env', (event) => {
+    if (!fromMainWindow(event) && !fromPicker(event)) throw new Error('Environment data is only available to app windows.')
+    return env()
+  })
   ipcMain.handle('open-bluetooth-settings', async (event) => {
     if (!fromMainWindow(event) && !fromPicker(event)) return
     await shell.openExternal('ms-settings:bluetooth')

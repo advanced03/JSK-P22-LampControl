@@ -20,6 +20,15 @@ const frame = (colorAt) => {
 }
 const solid = (color) => frame(() => color)
 const spread = (rgb) => Math.max(...rgb) - Math.min(...rgb)
+function averageColor(data) {
+  const sum = [0, 0, 0]
+  for (let i = 0; i < data.length; i += 4) {
+    sum[0] += data[i]
+    sum[1] += data[i + 1]
+    sum[2] += data[i + 2]
+  }
+  return sum.map((value) => value / (data.length / 4))
+}
 
 function simulate(segments, overrides = {}) {
   const settings = { ...core.SETTINGS_DEFAULTS, ...overrides }
@@ -35,8 +44,11 @@ function simulate(segments, overrides = {}) {
 test('ignoring black bars measures only the picture', () => {
   const data = frame((x, y) => (y < 14 || y > 93 ? [0, 0, 0] : [100, 20, 20]))
   assert.deepEqual(core.detectBars(data, W, H), { left: 0, right: 191, top: 14, bottom: 93 })
-  assert.deepEqual(core.frameColor(data, W, H, { ignoreBars: true }).map(Math.round), [100, 20, 20])
-  assert.ok(core.frameColor(data, W, H, {})[0] < 80)
+  const picture = core.frameColor(data, W, H, { ignoreBars: true })
+  const withBars = core.frameColor(data, W, H)
+  assert.deepEqual(picture.map(Math.round), [100, 20, 20])
+  assert.ok(withBars[0] < picture[0])
+  assert.ok(withBars[1] < picture[1])
 })
 
 test('a subtitle inside a bar does not defeat bar detection', () => {
@@ -53,25 +65,21 @@ test('a very dark scene with bar detection on is not forced to black', () => {
   assert.deepEqual(core.frameColor(solid([5, 5, 5]), W, H, { ignoreBars: true }).map(Math.round), [5, 5, 5])
 })
 
-test('dominant colors: small accent barely tints a gray screen, large vivid area wins', () => {
+test('small accents barely tint gray screens while vivid areas receive more weight', () => {
   const accent = frame((x, y) => (x < 30 && y < 10 ? [217, 119, 87] : [38, 37, 34]))
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dominant: true, dynamicBrightness: true }
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dynamicBrightness: true }
   assert.ok(spread(core.createEngine().step(accent, W, H, settings, 0.05).output) <= 2)
   const mostly = frame((x) => (x < 100 ? [220, 30, 30] : [120, 120, 120]))
-  const plain = core.frameColor(mostly, W, H, {})
-  const dominant = core.frameColor(mostly, W, H, { dominant: true })
-  assert.ok(spread(dominant) > spread(plain))
+  assert.ok(spread(core.frameColor(mostly, W, H)) > spread(averageColor(mostly)))
 })
 
-test('dominant colors give a modestly sized bright accent more influence', () => {
+test('a modest vivid accent receives more weight than a neutral background', () => {
   const accent = frame((x) => (x < W * 0.05 ? [255, 60, 30] : [255, 255, 255]))
-  const plain = core.frameColor(accent, W, H)
-  const dominant = core.frameColor(accent, W, H, { dominant: true })
-  assert.ok(spread(dominant) > spread(plain) + 1.5)
+  assert.ok(spread(core.frameColor(accent, W, H)) > spread(averageColor(accent)) + 1.5)
 })
 
 test('color intensity boosts bright pastels without tinting pure white', () => {
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, dominant: false }
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0 }
   const engine = core.createEngine()
   const pastel = engine.step(solid([255, 230, 230]), W, H, settings, 0.05).preview
   engine.reset()
@@ -115,14 +123,14 @@ test('the lamp is never sent anything dimmer than the minimum brightness (defaul
 })
 
 test('calibration and brightness limit apply to the output but not the preview', () => {
-  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, calRed: 50, bright: 50, dynamicBrightness: true }
+  const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, calRed: 50, bright: 50, dynamicBrightness: true }
   const result = core.createEngine().step(solid([200, 100, 100]), W, H, settings, 0.05)
   assert.deepEqual(result.preview.map(Math.round), [200, 100, 100])
   assert.deepEqual(result.output.map(Math.round), [50, 50, 50])
 })
 
 test('fixed brightness keeps the main level while dynamic brightness applies its limits', () => {
-  const fixedSettings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, bright: 60, dynamicBrightness: false }
+  const fixedSettings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, bright: 60, dynamicBrightness: false }
   const dynamicSettings = { ...fixedSettings, dynamicBrightness: true }
   const engine = core.createEngine()
   const dim = engine.step(solid([50, 0, 0]), W, H, fixedSettings, 0.05).output
@@ -141,6 +149,7 @@ test('damaged saved settings are repaired', () => {
   assert.equal(repaired.minLevel, 0)
   assert.equal('hdr' in repaired, false)
   assert.equal('allowTurnOff' in repaired, false)
+  assert.equal('dominant' in repaired, false)
 })
 
 test('dynamic brightness is opt-in and migrates older settings', () => {
@@ -151,11 +160,23 @@ test('dynamic brightness is opt-in and migrates older settings', () => {
   assert.equal(core.sanitizeSettings({ ...core.SETTINGS_DEFAULTS, dynamicBrightness: 'true' }).dynamicBrightness, false)
 })
 
+test('the removed dominant-color setting is discarded when migrating saved settings', () => {
+  const settings = core.migrateSettings({ version: 5, dominant: false })
+  assert.equal('dominant' in settings, false)
+})
+
+test('color intensity boost defaults to zero and migrates the former default', () => {
+  assert.equal(core.SETTINGS_DEFAULTS.vivid, 0)
+  assert.equal(core.migrateSettings({ version: 6, vivid: 40 }).vivid, 0)
+  assert.equal(core.migrateSettings({ version: 6, vivid: 65 }).vivid, 65)
+  assert.equal(core.migrateSettings({ version: 7, vivid: 40 }).vivid, 40)
+})
+
 test('a small bright panel on a black screen is not mistaken for a picture between black bars', () => {
   const panel = frame((x, y) => (x > 140 && y > 80 && y < 100 ? [255, 255, 255] : [0, 0, 0]))
   assert.equal(core.detectBars(panel, W, H), null)
   const average = core.frameColor(panel, W, H, { ignoreBars: true })
-  assert.ok(Math.max(...average) < 40, `lamp would be ${average}`)
+  assert.ok(Math.max(...average) < 80, `lamp would be ${average}`)
 })
 
 
@@ -206,7 +227,7 @@ test('smoothing a scene change is not slower than a plain exponential filter', (
 test('a high minimum brightness keeps dark colors saturated', () => {
   const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c)
   for (const minLevel of [15, 40, 70, 100]) {
-    const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, dominant: false, minLevel, dynamicBrightness: true }
+    const settings = { ...core.SETTINGS_DEFAULTS, smooth: 0, vivid: 0, minLevel, dynamicBrightness: true }
     for (const color of [[70, 12, 12], [200, 30, 30], [30, 110, 120], [15, 20, 70]]) {
       const result = core.createEngine().step(solid(color), W, H, settings, 0.05)
       assert.ok(sat(result.output) > sat(result.preview) - 0.04, `min ${minLevel}% desaturated ${color}: ${result.output.map(Math.round)}`)
