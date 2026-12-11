@@ -39,4 +39,27 @@ test('timer report parsing', () => {
   assert.deepEqual(P.parseTimerReport(report, 1), { hour: 7, minute: 30, weeks: 0x9f })
   assert.equal(P.parseTimerReport(report, 0), null)
   assert.equal(P.parseTimerReport([1, 2, 3], 0), null)
+  assert.equal(P.parseTimerReport([0x7e, 8, 0x82, 24, 30, 0, 1, 0x9f, 0xef], 1), null)
+  assert.equal(P.parseTimerReport([0x7e, 8, 0x82, 7, 60, 0, 1, 0x9f, 0xef], 1), null)
+})
+
+test('timer command fields reject values that cannot represent a valid schedule', () => {
+  assert.throws(() => P.timerWrite(24, 0, 0, 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, 60, 0, 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, 30, 2, 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, 30, 0, 256), RangeError)
+  assert.throws(() => P.timerQuery(-1), RangeError)
+  assert.throws(() => P.timerWrite(7.5, 30, 0, 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, NaN, 0, 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, 30, '0', 0x9f), RangeError)
+  assert.throws(() => P.timerWrite(7, 30, 0, -1), RangeError)
+  assert.throws(() => P.timerWrite(7, 30, 0, 1.5), RangeError)
+})
+
+test('EQ command accepts only the eight supported modes', () => {
+  assert.deepEqual(P.eq(0), [0x7e, 7, 3, 128, 4, 0xff, 0xff, 0, 0xef])
+  assert.deepEqual(P.eq(7), [0x7e, 7, 3, 135, 4, 0xff, 0xff, 0, 0xef])
+  for (const invalid of [-1, 8, 1.5, NaN, '2']) {
+    assert.throws(() => P.eq(invalid), RangeError)
+  }
 })

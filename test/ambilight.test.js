@@ -26,6 +26,42 @@ test('screen enumeration is deferred until the Ambilight page opens and only run
   assert.equal(h.screenRequests, 1)
 })
 
+test('Ambilight state transitions cover startup, sync, wizard, lock, and stop', async () => {
+  const h = makeHarness()
+  await sleep(20)
+  h.elements.start.click()
+  assert.equal(h.ambilight().getState(), 'STARTING')
+  await sleep(150)
+  assert.equal(h.ambilight().getState(), 'SYNCING')
+
+  h.elements['open-calibration-wizard'].click()
+  assert.equal(h.ambilight().getState(), 'PAUSED_WIZARD')
+  h.elements['calibration-wizard'].close()
+  assert.equal(h.ambilight().getState(), 'SYNCING')
+
+  h.lock()
+  assert.equal(h.ambilight().getState(), 'PAUSED_LOCKED')
+  h.unlock()
+  assert.equal(h.ambilight().getState(), 'SYNCING')
+  h.ambilight().stop()
+  assert.equal(h.ambilight().getState(), 'IDLE')
+})
+
+test('Ambilight consumes requestVideoFrameCallback frames when the browser supports it', async () => {
+  const h = makeHarness({ useVideoFrameCallback: true, cfg: { fps: 30, smooth: 0 } })
+  await startSync(h)
+  assert.ok(h.frameCallbackCount >= 3)
+  assert.ok(h.log.colors.length > 0)
+  h.ambilight().stop()
+})
+
+test('display refresh failures are logged instead of silently discarded', async () => {
+  const h = makeHarness({ screensError: new Error('display enumeration failed') })
+  h.displayChange()
+  await sleep(1550)
+  assert.ok(h.log.warnings.some(([message]) => message.includes('display change')))
+})
+
 test('dynamic sync raises the hardware brightness cap and restores the main brightness when stopped', async () => {
   const h = makeHarness({ cfg: { dynamicBrightness: true, fps: 30, smooth: 0 }, scene: [0, 0, 0] })
   await startSync(h)

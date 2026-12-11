@@ -24,8 +24,9 @@ npm run build:installer
 `npm run build` creates a portable Windows x64 executable in `dist/`; `npm run build:installer` creates an NSIS
 installer instead, which starts faster because nothing has to be unpacked on every launch. Electron Builder embeds the
 app icon; neither is digitally signed, so Windows SmartScreen may warn on first run. `npm test` needs no dependencies
-and checks the Bluetooth protocol builders, the Ambilight color pipeline (black bars, vivid-area weighting, smoothing,
-the dim-scene behavior, settings repair), and that every language has every translation.
+and checks the Bluetooth protocol builders (including timer input bounds), the Ambilight color pipeline (black bars,
+vivid-area weighting, smoothing, the dim-scene behavior, settings repair), and that every language has every
+translation.
 
 ## Screenshots
 
@@ -76,6 +77,9 @@ Ambilight settings let you:
   migration (both are pure and unit-tested); `ambilight.js` handles capture, the sync loop and calibration.
   `i18n.js` holds all text for all pages. `fluent.css` / `fluent.js` provide styling, Windows theme handling and
   sidebar navigation.
+- Electron navigation and permission grants are limited to the app's own pages; only the media and display-capture
+  permissions required by Ambilight are granted. Device commands use the decoded BLE protocol, which does not
+  acknowledge most writes, so a successful write is not proof that the lamp applied the requested state.
 - The lamp clock command carries a weekday byte whose convention is not verified on real firmware. If scheduled timers
   fire on the wrong day, flip `CLOCK_WEEKDAY_ISO` in `protocol.js`.
 - Effect names are translated from their structure (name, then colors) using each language's own word order, not by

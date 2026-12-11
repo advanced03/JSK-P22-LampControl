@@ -1,7 +1,16 @@
 (() => {
 const $ = id => document.getElementById(`ambi-${id}`);
-const i18n = window.ambiI18n;
+const i18n = window.i18n;
 const core = window.AmbiCore;
+const t = (key, values) => i18n.t(`ambi.${key}`, values);
+const STATE = Object.freeze({
+  IDLE: 'IDLE',
+  STARTING: 'STARTING',
+  SYNCING: 'SYNCING',
+  RECOVERING: 'RECOVERING',
+  PAUSED_WIZARD: 'PAUSED_WIZARD',
+  PAUSED_LOCKED: 'PAUSED_LOCKED'
+});
 
 const RECOVERY_ATTEMPTS = 6;
 const SYNC_FRAME_WIDTH = 192;
@@ -38,17 +47,28 @@ const calibrationTests = [
   { color: 'cyan', rgb: [32, 190, 220] },
   { color: 'purple', rgb: [150, 48, 220] }
 ];
-let wizardActive = false;
+let state = STATE.IDLE;
+let stateBeforeWizard = STATE.IDLE;
+let stateBeforeLock = STATE.IDLE;
 let wizardStep = 0;
+let wizardOpener = null;
 let forceResend = false;
 let pendingSettingsResend = 0;
 let calibrationRevision = 0;
-let screenLocked = false;
+const isWizardActive = () => state === STATE.PAUSED_WIZARD;
+const isSyncActive = () => state === STATE.SYNCING
+  || state === STATE.RECOVERING
+  || state === STATE.PAUSED_WIZARD
+  || state === STATE.PAUSED_LOCKED;
+const isStarting = () => state === STATE.STARTING;
+function setState(next) {
+  state = next;
+}
 
 function setStatus(key, values = {}) {
   statusKey = key;
   statusValues = values;
-  $('sync-status').textContent = i18n.translate(key, values);
+  $('sync-status').textContent = t(key, values);
 }
 
 function saveSettings() {
@@ -91,7 +111,7 @@ function setCalibrationValue(settingName, value) {
 let dimPreviewUntil = 0;
 let dimPreviewTimer = null;
 function previewDimWhite() {
-  if (wizardActive || !window.lampControl.connected) {
+  if (isWizardActive() || !window.lampControl.connected) {
     return;
   }
   const dimWhite = core.createOutputStage().map([0, 0, 0], settings);
@@ -102,10 +122,10 @@ function previewDimWhite() {
   clearTimeout(dimPreviewTimer);
   dimPreviewTimer = setTimeout(() => {
     dimPreviewUntil = 0;
-    if (wizardActive || !window.lampControl.connected) {
+    if (isWizardActive() || !window.lampControl.connected) {
       return;
     }
-    if (running) {
+    if (isSyncActive()) {
       forceResend = true;
     } else {
       window.lampControl.restoreState();
@@ -182,11 +202,11 @@ function bindSettings() {
         : input.value;
       if (id === 'dynamicBrightness') {
         updateBrightnessControls();
-        if (running) {
+        if (isSyncActive()) {
           window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
         }
       }
-      if (running && id !== 'fps') {
+      if (isSyncActive() && id !== 'fps') {
         pendingSettingsResend = 3;
       }
       if (output) {
@@ -262,7 +282,7 @@ function formatHexColor(rgb) {
 }
 
 function refreshWizardColors() {
-  if (!wizardActive) {
+  if (!isWizardActive()) {
     return;
   }
 
@@ -280,28 +300,28 @@ function refreshWizardColors() {
   $('wizard-sent-value').textContent = outputHex;
   $('wizard-reference').setAttribute(
     'aria-label',
-    `${i18n.translate('wizard.reference')}: ${referenceHex}`
+    `${t('wizard.reference')}: ${referenceHex}`
   );
   $('wizard-sent').setAttribute(
     'aria-label',
-    `${i18n.translate('wizard.sent')}: ${outputHex}`
+    `${t('wizard.sent')}: ${outputHex}`
   );
   sendColor(outputColor, true);
 }
 
 function renderWizardStep() {
   const test = calibrationTests[wizardStep];
-  $('wizard-progress').textContent = i18n.translate('wizard.progress', {
+  $('wizard-progress').textContent = t('wizard.progress', {
     current: wizardStep + 1,
     total: calibrationTests.length
   });
-  $('wizard-step-title').textContent = i18n.translate(`wizard.color.${test.color}`);
-  $('wizard-step-description').textContent = i18n.translate(
+  $('wizard-step-title').textContent = t(`wizard.color.${test.color}`);
+  $('wizard-step-description').textContent = t(
     `wizard.color.${test.color}Description`
   );
-  $('wizard-hint').textContent = i18n.translate('wizard.adjustHint');
+  $('wizard-hint').textContent = t('wizard.adjustHint');
   $('wizard-previous').disabled = wizardStep === 0;
-  $('wizard-next').textContent = i18n.translate(
+  $('wizard-next').textContent = t(
     wizardStep === calibrationTests.length - 1 ? 'wizard.finish' : 'wizard.next'
   );
   refreshWizardColors();
@@ -313,7 +333,9 @@ function openCalibrationWizard() {
     return;
   }
 
-  wizardActive = true;
+  stateBeforeWizard = state;
+  wizardOpener = document.activeElement;
+  setState(STATE.PAUSED_WIZARD);
   wizardStep = 0;
   $('wizard-status').textContent = '';
   for (const [id, settingName] of calibrationControls) {
@@ -332,12 +354,23 @@ function openCalibrationWizard() {
 }
 
 function closeCalibrationWizard() {
-  if (!wizardActive) {
+  if (state === STATE.PAUSED_WIZARD) {
+    setState(stateBeforeWizard);
+  } else if (state === STATE.PAUSED_LOCKED && stateBeforeLock === STATE.PAUSED_WIZARD) {
+    stateBeforeLock = stateBeforeWizard;
+  } else {
+    if (wizardOpener && typeof wizardOpener.focus === 'function') {
+      wizardOpener.focus();
+    }
+    wizardOpener = null;
     return;
   }
 
-  wizardActive = false;
-  if (running) {
+  if (wizardOpener && typeof wizardOpener.focus === 'function') {
+    wizardOpener.focus();
+  }
+  wizardOpener = null;
+  if (isSyncActive()) {
     // The next frame restores the scene color.
     forceResend = true;
   } else if (window.lampControl.connected) {
@@ -346,9 +379,6 @@ function closeCalibrationWizard() {
 }
 
 let loopId = 0;
-let running = false;
-let starting = false;
-let recovering = false;
 let resumeAfterReconnect = false;
 let startGeneration = 0;
 let stream = null;
@@ -365,7 +395,9 @@ function applyCaptureFrameRate() {
     return;
   }
   for (const track of stream.getVideoTracks()) {
-    track.applyConstraints({ frameRate: { max: captureFrameRate() } }).catch(() => {});
+    track.applyConstraints({ frameRate: { max: captureFrameRate() } }).catch(error => {
+      console.warn('Could not update the screen capture frame rate.', error);
+    });
   }
 }
 
@@ -374,7 +406,7 @@ function sendColor(rgb, testColor = false) {
     setStatus('status.notConnected');
     return false;
   }
-  if (wizardActive) {
+  if (isWizardActive()) {
     $('wizard-status').textContent = '';
   }
   return true;
@@ -383,6 +415,24 @@ function sendColor(rgb, testColor = false) {
 const video = $('video');
 const canvas = $('cv');
 const context = canvas.getContext('2d', { willReadFrequently: true });
+
+function waitForVideoFrame(fallbackDelay) {
+  if (typeof video.requestVideoFrameCallback !== 'function') {
+    return sleep(fallbackDelay).then(() => true);
+  }
+  return new Promise(resolve => {
+    let callbackId = 0;
+    const timeoutId = setTimeout(() => finish(false), Math.max(1000, fallbackDelay * 2));
+    const finish = receivedFrame => {
+      clearTimeout(timeoutId);
+      if (!receivedFrame && callbackId && typeof video.cancelVideoFrameCallback === 'function') {
+        video.cancelVideoFrameCallback(callbackId);
+      }
+      resolve(receivedFrame);
+    };
+    callbackId = video.requestVideoFrameCallback(() => finish(true));
+  });
+}
 
 async function startCapture(generation) {
   const sourceId = await window.api.captureSource();
@@ -437,13 +487,23 @@ function stopCapture() {
   video.srcObject = null;
 }
 
+function completeRecovery() {
+  if (state === STATE.RECOVERING) {
+    setState(STATE.SYNCING);
+  } else if (state === STATE.PAUSED_WIZARD && stateBeforeWizard === STATE.RECOVERING) {
+    stateBeforeWizard = STATE.SYNCING;
+  } else if (state === STATE.PAUSED_LOCKED && stateBeforeLock === STATE.RECOVERING) {
+    stateBeforeLock = STATE.SYNCING;
+  }
+}
+
 // Restart capture after display changes, sleep, or stream failure.
 async function recoverCapture() {
-  if (!running || recovering) {
+  if (!isSyncActive() || state === STATE.PAUSED_LOCKED || state === STATE.PAUSED_WIZARD || state === STATE.RECOVERING) {
     return;
   }
 
-  recovering = true;
+  setState(STATE.RECOVERING);
   const generation = ++startGeneration;
   setStatus('status.recovering');
   stopCapture();
@@ -452,10 +512,10 @@ async function recoverCapture() {
     for (let attempt = 0; attempt < RECOVERY_ATTEMPTS; attempt++) {
       await sleep(Math.min(1000 * 2 ** attempt, 8000));
       // Wait until Windows unlocks before retrying.
-      while (screenLocked && running && generation === startGeneration) {
+      while (state === STATE.PAUSED_LOCKED && generation === startGeneration) {
         await sleep(1000);
       }
-      if (!running || generation !== startGeneration) {
+      if (!isSyncActive() || generation !== startGeneration) {
         return;
       }
       try {
@@ -464,6 +524,7 @@ async function recoverCapture() {
           return;
         }
         if (await startCapture(generation)) {
+          completeRecovery();
           setStatus('status.syncing');
           return;
         }
@@ -474,7 +535,9 @@ async function recoverCapture() {
     stopSync();
     setStatus('status.captureFailed', { message: lastError ? lastError.message : '' });
   } finally {
-    recovering = false;
+    if (state === STATE.RECOVERING) {
+      setState(STATE.SYNCING);
+    }
   }
 }
 
@@ -485,7 +548,8 @@ function startStreamHealthCheck() {
     return;
   }
   streamHealthTimer = setInterval(() => {
-    if (!running || recovering || starting) {
+    if (!isSyncActive() || state === STATE.RECOVERING || isStarting()
+      || state === STATE.PAUSED_LOCKED || state === STATE.PAUSED_WIZARD) {
       return;
     }
     const tracks = stream ? stream.getVideoTracks() : [];
@@ -502,17 +566,16 @@ function stopStreamHealthCheck() {
 
 function stopSync() {
   stopStreamHealthCheck();
-  if (!running && !starting) {
+  if (!isSyncActive() && !isStarting()) {
     return;
   }
 
   startGeneration++;
   loopId++;
-  starting = false;
-  running = false;
+  setState(STATE.IDLE);
   pendingSettingsResend = 0;
   stopCapture();
-  $('start').textContent = i18n.translate('button.startSync');
+  $('start').textContent = t('button.startSync');
   $('start').disabled = !window.lampControl.connected;
   window.lampControl.setAmbilightRunning(false);
 }
@@ -520,18 +583,21 @@ function stopSync() {
 window.ambilight = {
   stop() {
     resumeAfterReconnect = false;
-    if (!running && !starting) {
+    if (!isSyncActive() && !isStarting()) {
       return;
     }
     stopSync();
     setStatus('status.stopped');
+  },
+  getState() {
+    return state;
   }
 };
 
 function beginSync() {
-  running = true;
+  setState(STATE.SYNCING);
   startStreamHealthCheck();
-  $('start').textContent = i18n.translate('button.stopSync');
+  $('start').textContent = t('button.stopSync');
   window.lampControl.setAmbilightRunning(true, settings.dynamicBrightness);
   setStatus('status.syncing');
   syncLoop(++loopId);
@@ -545,19 +611,25 @@ async function syncLoop(id) {
   let previousFrameTime = performance.now();
   let lastFrameTime = performance.now();
 
-  while (running && id === loopId) {
+  while (isSyncActive() && id === loopId) {
     const frameStart = performance.now();
-    if (wizardActive || performance.now() < dimPreviewUntil) {
+    if (state === STATE.PAUSED_WIZARD || state === STATE.PAUSED_LOCKED
+      || performance.now() < dimPreviewUntil) {
       // Resume immediately after the wizard closes.
       previousFrameTime = frameStart;
       lastFrameTime = frameStart;
       lastSentColor = null;
       engine.reset();
-      await sleep(1000 / settings.fps);
+      await sleep(100);
       continue;
     }
 
-    if (video.readyState >= 2 && video.videoWidth > 0) {
+    const frameReceived = await waitForVideoFrame(1000 / settings.fps);
+    if (!isSyncActive() || id !== loopId) break;
+    const frameTime = performance.now();
+    if (frameReceived && frameTime - previousFrameTime >= 1000 / settings.fps
+      && video.readyState >= 2 && video.videoWidth > 0) {
+      const frameStart = frameTime;
       lastFrameTime = frameStart;
       context.drawImage(video, 0, 0, SYNC_FRAME_WIDTH, SYNC_FRAME_HEIGHT);
       const image = context.getImageData(0, 0, SYNC_FRAME_WIDTH, SYNC_FRAME_HEIGHT);
@@ -589,19 +661,16 @@ async function syncLoop(id) {
           forceResend = false;
         }
       }
-    } else if (frameStart - lastFrameTime > NO_FRAME_TIMEOUT && !recovering && !starting) {
+    } else if (frameTime - lastFrameTime > NO_FRAME_TIMEOUT && state !== STATE.RECOVERING && !isStarting()) {
       // Restart a stream that stops delivering frames.
-      lastFrameTime = frameStart;
+      lastFrameTime = frameTime;
       recoverCapture();
     }
-
-    const frameDuration = performance.now() - frameStart;
-    await sleep(Math.max(0, 1000 / settings.fps - frameDuration));
   }
 }
 
 async function toggleSync() {
-  if (wizardActive) {
+  if (isWizardActive() || state === STATE.PAUSED_LOCKED) {
     return;
   }
 
@@ -615,19 +684,19 @@ async function toggleSync() {
     return;
   }
 
-  if (running) {
+  if (isSyncActive()) {
     resumeAfterReconnect = false;
     stopSync();
     setStatus('status.stopped');
     return;
   }
 
-  if (starting) {
+  if (isStarting()) {
     return;
   }
 
   const generation = ++startGeneration;
-  starting = true;
+  setState(STATE.STARTING);
   $('start').disabled = true;
   try {
     await populateScreens();
@@ -641,14 +710,14 @@ async function toggleSync() {
     if (generation !== startGeneration) {
       return;
     }
-    starting = false;
+    setState(STATE.IDLE);
     stopCapture();
     $('start').disabled = !window.lampControl.connected;
     setStatus('status.captureFailed', { message: error.message });
     return;
   }
 
-  starting = false;
+  setState(STATE.IDLE);
   $('start').disabled = !window.lampControl.connected;
   beginSync();
 }
@@ -666,17 +735,17 @@ function updateConnection(connected, status) {
     showMainBrightness(window.lampControl.brightness);
   }
   if (!connected) {
-    if (running || starting) {
+    if (isSyncActive() || isStarting()) {
       // Resume after an unexpected disconnect.
       resumeAfterReconnect = !window.lampControl.disconnectedManually;
       stopSync();
     }
-    if (wizardActive) {
-      $('wizard-status').textContent = i18n.translate('wizard.disconnected');
+    if (isWizardActive()) {
+      $('wizard-status').textContent = t('wizard.disconnected');
     }
     setStatus('status.notConnected');
   } else {
-    if (justConnected && !running && !starting) {
+    if (justConnected && !isSyncActive() && !isStarting()) {
       setStatus('status.stopped');
       refreshWizardColors();
     }
@@ -685,7 +754,7 @@ function updateConnection(connected, status) {
       resumeAfterReconnect = false;
       if (window.lampControl.autoReconnect) {
         setTimeout(() => {
-          if (!running && !starting && window.lampControl.connected) {
+          if (!isSyncActive() && !isStarting() && window.lampControl.connected) {
             toggleSync();
           }
         }, 1500);
@@ -728,6 +797,12 @@ async function refreshScreens() {
     saveSettings();
   }
   window.api.setScreen(match.id, displayOf(match.id));
+}
+
+function refreshScreensSafely(reason) {
+  return refreshScreens().catch(error => {
+    console.warn(`Could not refresh displays after ${reason}.`, error);
+  });
 }
 
 let screensLoaded = false;
@@ -776,13 +851,12 @@ $('wizard-next').addEventListener('click', () => {
 $('calibration-wizard').addEventListener('close', closeCalibrationWizard);
 
 window.lampControl.onConnectionChange(updateConnection);
-i18n.setLanguage(window.i18n.language);
 document.addEventListener('languagechange', () => {
   setStatus(statusKey, statusValues);
-  if (wizardActive) {
+  if (isWizardActive()) {
     renderWizardStep();
   }
-  $('start').textContent = i18n.translate(running ? 'button.stopSync' : 'button.startSync');
+  $('start').textContent = t(isSyncActive() ? 'button.stopSync' : 'button.startSync');
 });
 
 $('screen').addEventListener('change', async () => {
@@ -791,7 +865,7 @@ $('screen').addEventListener('change', async () => {
   saveSettings();
   window.api.setScreen(settings.screen, settings.display);
 
-  if (running) {
+  if (isSyncActive()) {
     const generation = ++startGeneration;
     stopCapture();
     try {
@@ -811,22 +885,29 @@ let displayChangeTimer = null;
 window.api.onDisplayChange(() => {
   clearTimeout(displayChangeTimer);
   displayChangeTimer = setTimeout(() => {
-    refreshScreens().catch(() => {});
+    refreshScreensSafely('a display change');
     recoverCapture();
   }, 1500);
 });
 window.api.onResume(() => {
-  refreshScreens().catch(() => {});
+  refreshScreensSafely('system resume');
   setTimeout(recoverCapture, 2000);
 });
 // Pause capture recovery while Windows is locked.
 window.api.onLock(() => {
-  screenLocked = true;
+  if (isSyncActive() && state !== STATE.PAUSED_LOCKED) {
+    stateBeforeLock = state;
+    setState(STATE.PAUSED_LOCKED);
+  }
 });
 window.api.onUnlock(() => {
-  screenLocked = false;
-  refreshScreens().catch(() => {});
-  setTimeout(recoverCapture, 1500);
+  if (state === STATE.PAUSED_LOCKED) {
+    setState(stateBeforeLock);
+  }
+  refreshScreensSafely('unlock');
+  if (state === STATE.RECOVERING || state === STATE.SYNCING) {
+    setTimeout(recoverCapture, 1500);
+  }
 });
 
 document.addEventListener('pagechange', (event) => {

@@ -4,6 +4,22 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.AmbiCore = api
 })(typeof self !== 'undefined' ? self : this, function () {
+  /**
+   * @typedef {object} AmbilightSettings
+   * @property {number} version
+   * @property {boolean} bars
+   * @property {number} fps
+   * @property {number} smooth
+   * @property {number} vivid
+   * @property {number} bright
+   * @property {number} minLevel
+   * @property {boolean} dynamicBrightness
+   * @property {string|number} screen
+   * @property {string} display
+   * @property {number} calRed
+   * @property {number} calGreen
+   * @property {number} calBlue
+   */
   const SETTINGS_VERSION = 7
   // Pixels above this level count as picture content.
   const BAR_LEVEL = 10
@@ -11,6 +27,10 @@
   const NEUTRAL_CHANNEL_SPREAD_THRESHOLD = 12
   const DOMINANT_COVERAGE_START = 0.02
   const DOMINANT_COVERAGE_FULL = 0.12
+  let barCountWidth = 0
+  let barCountHeight = 0
+  let rowCountBuffer = new Uint32Array(0)
+  let colCountBuffer = new Uint32Array(0)
 
   const toLinear = new Float32Array(256)
   for (let i = 0; i < 256; i++) {
@@ -26,9 +46,24 @@
   const luminance = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
   // Find the picture area while ignoring isolated subtitles and highlights.
+  /**
+   * @param {Uint8ClampedArray|Uint8Array} data RGBA pixel data.
+   * @param {number} width Frame width in pixels.
+   * @param {number} height Frame height in pixels.
+   * @returns {{left:number,right:number,top:number,bottom:number}|null}
+   */
   function detectBars(data, width, height) {
-    const rowCount = new Uint16Array(height)
-    const colCount = new Uint16Array(width)
+    if (width !== barCountWidth || height !== barCountHeight) {
+      barCountWidth = width
+      barCountHeight = height
+      rowCountBuffer = new Uint32Array(height)
+      colCountBuffer = new Uint32Array(width)
+    } else {
+      rowCountBuffer.fill(0)
+      colCountBuffer.fill(0)
+    }
+    const rowCount = rowCountBuffer
+    const colCount = colCountBuffer
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4
@@ -73,6 +108,13 @@
   }
 
   // Return a representative frame color in RGB (0-255).
+  /**
+   * @param {Uint8ClampedArray|Uint8Array} data RGBA pixel data.
+   * @param {number} width Frame width in pixels.
+   * @param {number} height Frame height in pixels.
+   * @param {{ignoreBars?:boolean}} [options]
+   * @returns {[number, number, number]}
+   */
   function frameColor(data, width, height, options = {}) {
     let left = 0
     let right = width - 1
@@ -312,6 +354,15 @@
     }
   }
 
+  /**
+   * @returns {{
+   *   reset: () => void,
+   *   step: (data: Uint8ClampedArray|Uint8Array, width: number, height: number,
+   *     settings: AmbilightSettings, elapsedSeconds: number) => {
+   *       preview: number[], output: number[]
+   *     }
+   * }}
+   */
   function createEngine() {
     const smoother = createSmoother()
     const recent = []
@@ -350,6 +401,10 @@
     calBlue: 100,
   }
 
+  /**
+   * @param {unknown} saved
+   * @returns {AmbilightSettings}
+   */
   function migrateSettings(saved) {
     const settings = saved && typeof saved === 'object' ? { ...saved } : {}
     if (!(Number(settings.version) >= 7) && settings.vivid === 40) {
@@ -376,6 +431,10 @@
     return sanitizeSettings({ ...SETTINGS_DEFAULTS, ...settings })
   }
 
+  /**
+   * @param {Record<string, unknown>} settings
+   * @returns {AmbilightSettings}
+   */
   function sanitizeSettings(settings) {
     const ranges = {
       fps: [1, 30], smooth: [0, 100], vivid: [0, 100], bright: [0, 100],

@@ -12,7 +12,7 @@ function makeHarness(options = {}) {
   const storage = new Map()
   if (options.cfg) storage.set('cfg', JSON.stringify(options.cfg))
   const elements = {}
-  const log = { colors: [], brightness: [], stateRunning: [], statuses: [] }
+  const log = { colors: [], brightness: [], stateRunning: [], statuses: [], warnings: [] }
   const documentListeners = {}
 
   function makeElement(name) {
@@ -49,6 +49,24 @@ function makeHarness(options = {}) {
       el.readyState = 2
       el.videoWidth = 192
       el.srcObject = null
+      if (options.useVideoFrameCallback) {
+        const callbacks = new Map()
+        let nextCallbackId = 0
+        el.requestVideoFrameCallback = (callback) => {
+          const id = ++nextCallbackId
+          const timer = setTimeout(() => {
+            callbacks.delete(id)
+            harness.frameCallbackCount++
+            callback(performance.now(), { mediaTime: performance.now() / 1000 })
+          }, 16)
+          callbacks.set(id, timer)
+          return id
+        }
+        el.cancelVideoFrameCallback = (id) => {
+          clearTimeout(callbacks.get(id))
+          callbacks.delete(id)
+        }
+      }
     }
     return el
   }
@@ -82,6 +100,7 @@ function makeHarness(options = {}) {
     lamp: { connected: true, brightness: 80, hardwareBrightness: 80, poweredOff: false, autoReconnect: true, disconnectedManually: false },
     screensResult: options.screens || [{ id: 'screen:0:0', label: 'A' }, { id: 'screen:1:0', label: 'B' }],
     screenRequests: 0,
+    frameCallbackCount: 0,
     setScreenCalls: [],
     connectionCb: null,
   }
@@ -126,7 +145,11 @@ function makeHarness(options = {}) {
 
   const sandbox = {
     document,
-    console: { ...console, warn() {}, error() {} },
+    console: {
+      ...console,
+      warn(...args) { log.warnings.push(args) },
+      error() {},
+    },
     performance,
     setTimeout, clearTimeout, clearInterval,
     // unref'd so the watchdog interval of ambilight.js cannot keep the test process alive
@@ -146,10 +169,16 @@ function makeHarness(options = {}) {
   sandbox.self = sandbox
   sandbox.window = sandbox
   sandbox.lampControl = lampControl
-  sandbox.i18n = { language: 'en' }
-  sandbox.ambiI18n = { translate: (key) => key, setLanguage() {} }
+  sandbox.i18n = {
+    language: 'en',
+    t: (key) => key.startsWith('ambi.') ? key.slice(5) : key,
+  }
   sandbox.api = {
-    screens: async () => { harness.screenRequests++; return harness.screensResult },
+    screens: async () => {
+      harness.screenRequests++
+      if (options.screensError) throw options.screensError
+      return harness.screensResult
+    },
     captureSource: async () => 'screen:0:0',
     setScreen: (id) => harness.setScreenCalls.push(id),
     onDisplayChange: (cb) => { harness.displayChange = cb },

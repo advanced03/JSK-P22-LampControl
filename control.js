@@ -252,6 +252,7 @@
     const LAST_DEVICE_ID_KEY = 'lamp-last-device-id'
     const AUTO_RECONNECT_MAX_DELAY = 30000
     const AUTO_RECONNECT_BASE_DELAY = 1500
+    const GATT_WRITE_RETRIES = 2
     let ch = null, dev = null, busy = false
     // Newest queued command per kind. Different kinds (power, brightness, color...) must never replace each other.
     const pendingWrites = new Map()
@@ -352,43 +353,62 @@
       gattQueue = result.catch(() => {})
       return result
     }
+    async function writeWithRetry(bytes) {
+      let lastError
+      for (let attempt = 0; attempt <= GATT_WRITE_RETRIES; attempt++) {
+        try {
+          if (!ch) throw new Error('The lamp disconnected')
+          await ch.writeValueWithoutResponse(new Uint8Array(bytes))
+          return
+        } catch (error) {
+          lastError = error
+          if (!ch || attempt === GATT_WRITE_RETRIES) throw error
+          await new Promise((resolve) => setTimeout(resolve, 80 * (attempt + 1)))
+        }
+      }
+      throw lastError
+    }
     // A failed write after the lamp has gone is already reported as a disconnect.
     function reportWriteError(error) {
       if (ch) reportConnectionError('connection.writeFailed', error)
     }
-    async function send(bytes) {
+    function drainWrites() {
+      if (busy) return
+      busy = true
+      void (async () => {
+        try {
+          while (pendingWrites.size && ch) {
+            const [kind, bytes] = pendingWrites.entries().next().value
+            pendingWrites.delete(kind)
+            try {
+              await gatt(() => writeWithRetry(bytes))
+              await new Promise((resolve) => setTimeout(resolve, 40))
+            } catch (error) {
+              reportWriteError(error)
+            }
+          }
+        } finally {
+          busy = false
+          if (pendingWrites.size && ch) drainWrites()
+        }
+      })()
+    }
+    function send(bytes) {
       // Ignore writes after disconnect without stopping screen sync.
       if (!ch) return
       if (!ambilightSending && window.ambilight) {
         window.ambilight.stop()
       }
       pendingWrites.set(commandKind(bytes), bytes)
-      if (busy) return
-      busy = true
-      try {
-        while (pendingWrites.size && ch) {
-          const [kind, b] = pendingWrites.entries().next().value
-          pendingWrites.delete(kind)
-          await gatt(() => {
-            if (!ch) throw new Error('The lamp disconnected')
-            return ch.writeValueWithoutResponse(new Uint8Array(b))
-          })
-          await new Promise((r) => setTimeout(r, 40))
-        }
-      } catch (e) {
-        pendingWrites.clear()
-        reportWriteError(e)
-      }
-      busy = false
+      drainWrites()
     }
     // Queue clock and schedule writes without interrupting screen sync.
     function sendNow(bytes) {
       if (!ch) return Promise.resolve()
       return gatt(async () => {
-        if (!ch) throw new Error('The lamp disconnected')
-        await ch.writeValueWithoutResponse(new Uint8Array(bytes))
+        await writeWithRetry(bytes)
         await new Promise((r) => setTimeout(r, 40))
-      }).catch(reportWriteError)
+      }).catch((error) => reportWriteError(error))
     }
     // Color wheel: angle = hue, distance from centre = saturation
     const cv = $('wheel'), R = 130
@@ -824,9 +844,9 @@
             pendingWrites.delete(commandKind(colorCommand))
             pendingWrites.delete(commandKind(cmd.bright(brightness)))
             gatt(async () => {
-              await ch.writeValueWithoutResponse(new Uint8Array(cmd.bright(brightness)))
+              await writeWithRetry(cmd.bright(brightness))
               await new Promise((resolve) => setTimeout(resolve, 40))
-              await ch.writeValueWithoutResponse(new Uint8Array(colorCommand))
+              await writeWithRetry(colorCommand)
               await new Promise((resolve) => setTimeout(resolve, 40))
             }).catch(reportWriteError)
           }
@@ -1056,7 +1076,7 @@
           for (let tries = 0; tries < 3 && !ok && ch; tries++) {
             const v = await gatt(async () => {
               if (!ch) throw new Error('The lamp disconnected')
-              await ch.writeValueWithoutResponse(new Uint8Array(P.timerQuery(mode)))
+              await writeWithRetry(P.timerQuery(mode))
               await sleep(450 + tries * 450)
               if (!ch) throw new Error('The lamp disconnected')
               const dv = await ch.readValue()

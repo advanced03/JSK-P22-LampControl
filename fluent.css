@@ -21,6 +21,7 @@
   --thumb-o: #fff;
   --info: rgba(0,0,0,.035);
   --glow: #ffffff;
+  --preview-background: #000;
   font: 14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark) {
@@ -476,6 +477,15 @@ canvas#wheel {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+.search-icon {
+  color: var(--ink3);
+}
+.effects-search-card {
+  margin-top: 12px;
+}
+.ambi-hidden {
+  display: none;
 }
 .search #q {
   flex: 1;

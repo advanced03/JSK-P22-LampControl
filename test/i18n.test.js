@@ -39,3 +39,19 @@ test('all eight languages are present and no language has extra or empty texts',
     }
   }
 })
+
+test('Ambilight translations use the shared data-i18n namespace in every locale', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const html = fs.readFileSync(path.join(__dirname, '..', 'control.html'), 'utf8')
+  const keys = [...html.matchAll(/data-i18n=\"(ambi\.[^\"]+)\"/g)].map((match) => match[1])
+
+  assert.ok(keys.length > 20)
+  assert.doesNotMatch(html, /data-ambi-i18n/)
+  for (const key of new Set(keys)) {
+    for (const language of languages) {
+      assert.equal(typeof translations[language][key], 'string', `${language} is missing ${key}`)
+    }
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'i18n.js'), 'utf8'), /root\.ambiI18n/)
+})

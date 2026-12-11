@@ -2428,20 +2428,14 @@
       document.querySelectorAll('[data-i18n]').forEach((element) => {
         element.textContent = translate(element.dataset.i18n)
       })
-      document.querySelectorAll('[data-ambi-i18n]').forEach((element) => {
-        element.textContent = translate('ambi.' + element.dataset.ambiI18n)
-      })
-      document.querySelectorAll('[data-ambi-i18n-aria-label]').forEach((element) => {
-        element.setAttribute('aria-label', translate('ambi.' + element.dataset.ambiI18nAriaLabel))
-      })
       document.querySelectorAll('[data-i18n-attr]').forEach((element) => {
         element.dataset.i18nAttr.split(';').forEach((entry) => {
           const [attribute, key] = entry.split(':')
           element.setAttribute(attribute, translate(key))
         })
       })
-      const titleKey = document.querySelector('[data-i18n-title]')
-      if (titleKey) document.title = translate(titleKey.dataset.i18nTitle)
+      const titleElement = document.querySelector('title[data-i18n]')
+      if (titleElement) document.title = translate(titleElement.dataset.i18n)
       const selector = document.getElementById('language')
       if (selector) {
         if (!selector.options.length) {
@@ -2471,12 +2465,6 @@
     })
 
     root.i18n = api
-    // Ambilight code asks for its own keys without the "ambi." prefix; language changes are handled above.
-    root.ambiI18n = {
-      translate: (key, values) => translate('ambi.' + key, values),
-      setLanguage() {},
-      getLanguage: () => current,
-    }
     if (document.readyState !== 'loading') apply()
   }
 

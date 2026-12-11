@@ -31,6 +31,11 @@
 
     function renderDevices(devices) {
       const scrollTop = deviceList.scrollTop
+      const focusedDeviceId = document.activeElement
+        && document.activeElement.closest
+        && document.activeElement.closest('button[data-device-id]')
+        ? document.activeElement.closest('button[data-device-id]').dataset.deviceId
+        : null
       const listTop = deviceList.getBoundingClientRect().top
       const visibleDevice = [...deviceList.querySelectorAll('button[data-device-id]')].find((button) => (
         button.getBoundingClientRect().bottom > listTop
@@ -65,6 +70,13 @@
         ? scrollTop + anchoredDevice.getBoundingClientRect().top
           - deviceList.getBoundingClientRect().top - anchorOffset
         : scrollTop
+      if (focusedDeviceId) {
+        const focusedButton = [...deviceList.querySelectorAll('button[data-device-id]')].find(
+          (button) => button.dataset.deviceId === focusedDeviceId
+        )
+        if (focusedButton) focusedButton.focus()
+        else deviceList.focus()
+      }
       updateHint()
     }
 
@@ -79,7 +91,34 @@
       }
     }
 
+    deviceList.addEventListener('keydown', (event) => {
+      const buttons = [...deviceList.querySelectorAll('button[data-device-id]')]
+      if (!buttons.length) return
+      const currentIndex = buttons.indexOf(document.activeElement)
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const direction = event.key === 'ArrowDown' ? 1 : -1
+        const nextIndex = currentIndex < 0
+          ? (direction > 0 ? 0 : buttons.length - 1)
+          : (currentIndex + direction + buttons.length) % buttons.length
+        buttons[nextIndex].focus()
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault()
+        buttons[event.key === 'Home' ? 0 : buttons.length - 1].focus()
+      } else if (event.key === 'Enter' && currentIndex < 0) {
+        event.preventDefault()
+        api.choose(buttons[0].dataset.deviceId)
+      }
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        api.choose('')
+      }
+    })
+
     api.onDevices(renderDevices)
+    deviceList.focus()
     cancelButton.addEventListener('click', () => api.choose(''))
     document.addEventListener('languagechange', () => {
       updateHint()

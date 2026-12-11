@@ -21,6 +21,55 @@ app.commandLine.appendSwitch('enable-web-bluetooth')
 
 const CONTROL_PAGE_URL = pathToFileURL(path.join(__dirname, 'control.html')).href
 const PICKER_PAGE_URL = pathToFileURL(path.join(__dirname, 'picker.html')).href
+const APP_PERMISSIONS = new Set(['display-capture', 'media'])
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * @param {unknown} value
+ * @param {number} minimum
+ * @param {number} maximum
+ * @returns {value is string}
+ */
+function isBoundedString(value, minimum, maximum) {
+  return typeof value === 'string' && value.length >= minimum && value.length <= maximum
+}
+
+/**
+ * @param {unknown} screenId
+ * @param {unknown} displayId
+ * @returns {boolean}
+ */
+function isScreenSelection(screenId, displayId) {
+  return isBoundedString(screenId, 1, 256) && isBoundedString(displayId, 0, 256)
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, string>}
+ */
+function isTrayLabels(value) {
+  return isRecord(value) && Object.values(value).every((label) => (
+    typeof label === 'string' && label.trim().length > 0 && label.length <= 128
+  ))
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is {status:string,connected:boolean,running:boolean}}
+ */
+function isAppState(value) {
+  return isRecord(value)
+    && isBoundedString(value.status, 0, 512)
+    && typeof value.connected === 'boolean'
+    && typeof value.running === 'boolean'
+}
 
 // The lamp accepts one Bluetooth connection, so a second copy of the app can only get in the way.
 const gotLock = app.requestSingleInstanceLock()
@@ -268,6 +317,9 @@ function createWindow() {
       win.hide()
     }
   })
+  win.on('closed', () => {
+    win = null
+  })
   win.loadFile('control.html')
   win.webContents.on('select-bluetooth-device', (event, devices, callback) => {
     event.preventDefault()
@@ -294,8 +346,10 @@ function createWindow() {
 }
 
 // Both windows load the same preload script, so each channel checks which window it came from.
-const fromMainWindow = (event) => !!win && !win.isDestroyed() && event.sender === win.webContents
-const fromPicker = (event) => !!picker && event.sender === picker.webContents
+const fromMainWindow = (event) => !!win && !win.isDestroyed()
+  && !win.webContents.isDestroyed() && event.sender === win.webContents
+const fromPicker = (event) => !!picker && !picker.isDestroyed()
+  && !picker.webContents.isDestroyed() && event.sender === picker.webContents
 
 app.whenReady().then(() => {
   if (!gotLock) return
@@ -308,11 +362,14 @@ app.whenReady().then(() => {
   }
 
   // Permissions are limited to the exact app documents, not arbitrary local file URLs.
-  defaultSession.setPermissionCheckHandler((webContents, _permission, _origin, details) => (
-    isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL())
+  defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) => (
+    APP_PERMISSIONS.has(permission)
+      && !!webContents
+      && isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL())
   ))
-  defaultSession.setPermissionRequestHandler((webContents, _permission, callback, details) => (
-    callback(isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL()))
+  defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => (
+    callback(APP_PERMISSIONS.has(permission)
+      && isExpectedAppPage(webContents, (details && details.requestingUrl) || webContents.getURL()))
   ))
   defaultSession.setDevicePermissionHandler((details) => {
     if (!win || win.isDestroyed() || !isExpectedAppPage(win.webContents, win.webContents.getURL())) return false
@@ -325,13 +382,16 @@ app.whenReady().then(() => {
     return env()
   })
   ipcMain.handle('open-bluetooth-settings', async (event) => {
-    if (!fromMainWindow(event) && !fromPicker(event)) return
+    if (!fromMainWindow(event) && !fromPicker(event)) throw new Error('Bluetooth settings are only available to app windows.')
     await shell.openExternal('ms-settings:bluetooth')
   })
   ipcMain.on('choose', (event, deviceId) => {
     if (!fromPicker(event)) return
     // Only a device from the list that was shown, or '' to cancel.
-    const chosen = typeof deviceId === 'string' && lastList.some((device) => device.deviceId === deviceId) ? deviceId : ''
+    const chosen = (deviceId === '' || isBoundedString(deviceId, 1, 256))
+      && lastList.some((device) => device.deviceId === deviceId)
+      ? deviceId
+      : ''
     if (chosen) saveLastLamp(chosen)
     if (pickCb) {
       pickCb(chosen)
@@ -343,7 +403,7 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('screens', async (event) => {
-    if (!fromMainWindow(event)) return []
+    if (!fromMainWindow(event)) throw new Error('Display enumeration is only available to the main window.')
     const sources = await getScreenSources()
     const displaysById = new Map(
       screen.getAllDisplays().map((display) => [String(display.id), display]),
@@ -379,7 +439,7 @@ app.whenReady().then(() => {
   // Silent reconnect: run the renderer's connect with a simulated user gesture (Web Bluetooth requires one)
   // while the chooser handler above auto-selects the remembered lamp.
   ipcMain.handle('auto-connect', async (event) => {
-    if (!fromMainWindow(event)) return { attempted: false, connected: false }
+    if (!fromMainWindow(event)) throw new Error('Automatic connection is only available to the main window.')
     const id = loadLastLamp()
     if (!id || !win || autoPick) return { attempted: false, connected: false }
     staleAutoRequest = false
@@ -416,24 +476,26 @@ app.whenReady().then(() => {
   })
 
   ipcMain.on('tray', (event, enabled) => {
-    if (!fromMainWindow(event)) return
-    trayOn = !!enabled
+    if (!fromMainWindow(event) || typeof enabled !== 'boolean') return
+    trayOn = enabled
     buildTray()
   })
   ipcMain.on('tray-labels', (event, labels) => {
-    if (!fromMainWindow(event) || !labels || typeof labels !== 'object') return
+    if (!fromMainWindow(event) || !isTrayLabels(labels)) return
     // Keep only known labels with text values; a bad value would make the tray menu fail to build.
     for (const key of Object.keys(trayLabels)) {
-      if (typeof labels[key] === 'string' && labels[key]) trayLabels[key] = labels[key]
+      if (typeof labels[key] === 'string' && labels[key].trim() && labels[key].length <= 128) {
+        trayLabels[key] = labels[key]
+      }
     }
     if (tray) buildTray()
   })
   ipcMain.on('state', (event, state) => {
-    if (!fromMainWindow(event) || !state || typeof state !== 'object') return
+    if (!fromMainWindow(event) || !isAppState(state)) return
     appState = {
-      status: typeof state.status === 'string' ? state.status : '',
-      connected: state.connected === true,
-      running: state.running === true,
+      status: state.status,
+      connected: state.connected,
+      running: state.running,
     }
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
       win.webContents.setBackgroundThrottling(!appState.running)
@@ -442,12 +504,12 @@ app.whenReady().then(() => {
   })
   ipcMain.on('setScreen', (event, screenId, displayId) => {
     if (!fromMainWindow(event)) return
-    if (typeof screenId !== 'string') {
+    if (!isScreenSelection(screenId, displayId)) {
       console.warn('Ignored an invalid screen selection.')
       return
     }
     selectedScreen = screenId
-    selectedDisplay = typeof displayId === 'string' ? displayId : ''
+    selectedDisplay = displayId
   })
   ipcMain.on('manual-pick', (event) => {
     if (!fromMainWindow(event)) return

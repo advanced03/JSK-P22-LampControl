@@ -3,7 +3,7 @@
   margin-bottom: 12px;
   border: 1px solid var(--stroke-b);
   border-radius: 8px;
-  background: #000;
+  background: var(--preview-background);
   transition: background 0.08s;
 }
 
@@ -47,7 +47,7 @@
   padding: 18px 22px;
 }
 
-#pAmbi .sc .ctl {
+.ambi-control {
   flex: 0 1 340px;
   min-width: 180px;
 }
@@ -129,7 +129,7 @@
   font-size: 12px;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 760px) {
   #pAmbi .ambi-top,
   #pAmbi .ambi-section-heading {
     flex-wrap: wrap;
@@ -144,7 +144,7 @@
     flex-wrap: wrap;
   }
 
-  #pAmbi .sc .ctl {
+  .ambi-control {
     flex-basis: 260px;
   }
 
