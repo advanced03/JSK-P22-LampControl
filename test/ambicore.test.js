@@ -215,6 +215,12 @@ test('a short flash is mostly ignored, a real scene change still comes through',
   assert.ok(monotonic, 'no overshoot or wobble')
 })
 
+test('smoothing responds promptly to a sustained scene change', () => {
+  const cut = [...Array(20).fill(20), ...Array(40).fill(220)]
+  const out = smootherRun(cut, 50)
+  assert.ok(out[28] > 30, `scene change still feels delayed: ${out[28]}`)
+})
+
 test('smoothing a scene change is not slower than a plain exponential filter', () => {
   const cut = Array.from({ length: 400 }, (_, i) => (i < 40 ? 20 : 220))
   const adaptive = smootherRun(cut, 50)

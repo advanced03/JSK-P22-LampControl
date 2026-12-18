@@ -294,9 +294,12 @@
         }
         const seconds = Math.max(0, elapsedSeconds)
         const fraction = Math.max(0, Math.min(1, (Number(amount) || 0) / 100))
-        const confirmTime = 0.2 + 0.8 * fraction
+        const changeDistance = colorDistance(target, reference)
+        const confirmTime = changeDistance > 0.65
+          ? 0.3 + 0.1 * fraction
+          : 0.2 + 0.8 * fraction
         let jumped = false
-        if (colorDistance(target, reference) > CUT_DISTANCE) {
+        if (changeDistance > CUT_DISTANCE) {
           if (!pending || colorDistance(target, pending) > CUT_DISTANCE * 0.6) {
             pending = [...target]
             pendingTime = 0
