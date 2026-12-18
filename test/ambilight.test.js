@@ -150,8 +150,8 @@ test('screen capture is requested at a small fixed size', async () => {
   const h = makeHarness({ cfg: { fps: 20 } })
   await startSync(h)
   const { mandatory } = h.constraintsSeen[0].video
-  assert.equal(mandatory.maxWidth, 480)
-  assert.equal(mandatory.maxHeight, 270)
+  assert.equal(mandatory.maxWidth, 192)
+  assert.equal(mandatory.maxHeight, 108)
   h.ambilight().stop()
 })
 

@@ -446,9 +446,9 @@ async function startCapture(generation) {
       mandatory: {
         chromeMediaSource: 'desktop',
         chromeMediaSourceId: sourceId,
-        // A small capture is enough for color sampling.
-        maxWidth: 480,
-        maxHeight: 270,
+        // AmbiCore processes 192x108 pixels, so capture no more than the analysis needs.
+        maxWidth: SYNC_FRAME_WIDTH,
+        maxHeight: SYNC_FRAME_HEIGHT,
         maxFrameRate: captureFrameRate()
       }
     }
