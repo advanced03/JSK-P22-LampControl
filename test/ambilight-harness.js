@@ -11,6 +11,7 @@ const RANGES = new Set(['fps', 'smooth', 'vivid', 'bright', 'minLevel', 'mainBri
 function makeHarness(options = {}) {
   const storage = new Map()
   if (options.cfg) storage.set('cfg', JSON.stringify(options.cfg))
+  if (options.savedBrightness !== undefined) storage.set('lamp-brightness', String(options.savedBrightness))
   const elements = {}
   const log = { colors: [], brightness: [], stateRunning: [], statuses: [], warnings: [] }
   const documentListeners = {}
@@ -140,6 +141,10 @@ function makeHarness(options = {}) {
       log.stateRunning.push(running)
       harness.lamp.hardwareBrightness = running && dynamicBrightness ? 100 : harness.lamp.brightness
       log.brightness.push(harness.lamp.hardwareBrightness)
+      if (!running && options.stopDelay) {
+        return new Promise((resolve) => setTimeout(resolve, options.stopDelay))
+      }
+      return Promise.resolve()
     },
   }
 

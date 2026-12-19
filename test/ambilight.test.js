@@ -72,6 +72,22 @@ test('dynamic sync raises the hardware brightness cap and restores the main brig
   assert.equal(h.log.brightness.at(-1), h.lamp.brightness)
 })
 
+test('stopping Ambilight waits for the brightness restore write', async () => {
+  const h = makeHarness({
+    cfg: { dynamicBrightness: true, fps: 30, smooth: 0 },
+    stopDelay: 40,
+  })
+  await startSync(h)
+
+  let stopped = false
+  const stopping = h.ambilight().stop().then(() => { stopped = true })
+  await sleep(10)
+  assert.equal(stopped, false)
+  await stopping
+  assert.equal(stopped, true)
+  assert.equal(h.lamp.hardwareBrightness, h.lamp.brightness)
+})
+
 test('fixed sync follows the main brightness while keeping scene colors vivid', async () => {
   const h = makeHarness({ cfg: { fps: 30, smooth: 0, vivid: 0 }, scene: [255, 255, 255] })
   h.lamp.brightness = 25
@@ -231,4 +247,15 @@ test('the main brightness slider follows the lamp connection', async () => {
   h.lamp.connected = false
   h.connectionCb(false, 'dropped')
   assert.equal(h.elements.mainBrightness.disabled, true)
+})
+
+test('the main brightness is restored and saved across app sessions', async () => {
+  const h = makeHarness({ savedBrightness: 35 })
+  await sleep(20)
+  assert.equal(h.lamp.brightness, 35)
+  assert.equal(h.log.brightness.at(-1), 35)
+
+  h.elements.bright.value = '47'
+  h.elements.bright.emit('input')
+  assert.equal(h.storage.get('lamp-brightness'), '47')
 })

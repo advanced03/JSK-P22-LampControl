@@ -257,6 +257,7 @@
     // Newest queued command per kind. Different kinds (power, brightness, color...) must never replace each other.
     const pendingWrites = new Map()
     const commandKind = (bytes) => bytes[1] + ':' + bytes[2]
+    let shuttingDown = false
     let brightnessRestorePending = false
     let automaticConnectPending = false
     let automaticReconnectAttempts = 0
@@ -373,7 +374,7 @@
       if (ch) reportConnectionError('connection.writeFailed', error)
     }
     function drainWrites() {
-      if (busy) return
+      if (busy || shuttingDown) return
       busy = true
       void (async () => {
         try {
@@ -395,7 +396,7 @@
     }
     function send(bytes) {
       // Ignore writes after disconnect without stopping screen sync.
-      if (!ch) return
+      if (!ch || shuttingDown) return
       if (!ambilightSending && window.ambilight) {
         window.ambilight.stop()
       }
@@ -403,8 +404,8 @@
       drainWrites()
     }
     // Queue clock and schedule writes without interrupting screen sync.
-    function sendNow(bytes) {
-      if (!ch) return Promise.resolve()
+    function sendNow(bytes, allowDuringShutdown = false) {
+      if (!ch || (shuttingDown && !allowDuringShutdown)) return Promise.resolve()
       return gatt(async () => {
         await writeWithRetry(bytes)
         await new Promise((r) => setTimeout(r, 40))
@@ -827,7 +828,7 @@
       },
       // testColor: a temporary color (calibration wizard) that must not change what the interface shows.
       sendColor(red, green, blue, brightness = null, testColor = false) {
-        if (!ch) return false
+        if (!ch || shuttingDown) return false
         ambilightSending = true
         try {
           // Avoid unnecessary UI updates during screen sync.
@@ -869,6 +870,25 @@
       setBrightness(level) {
         return setMainBrightness(level, true)
       },
+      async shutdown() {
+        if (shuttingDown) return
+        shuttingDown = true
+        clearTimeout(automaticReconnectTimer)
+        automaticReconnectTimer = null
+        pendingWrites.clear()
+        try {
+          if (window.ambilight) await window.ambilight.stop()
+          await gattQueue
+        } finally {
+          pendingWrites.clear()
+          if (dev && dev.gatt.connected) {
+            manualDisconnectRequested = true
+            dev.gatt.disconnect()
+          } else if (ch) {
+            onDisconnected()
+          }
+        }
+      },
       onConnectionChange(callback) {
         ambilightConnectionListeners.add(callback)
         callback(!!ch, $('status').textContent)
@@ -880,8 +900,12 @@
         // Dynamic sync raises the lamp's own brightness to 100. If the lamp is gone when sync stops,
         // the main brightness is written back after the next connection.
         if (running && dynamicBrightness) brightnessRestorePending = true
+        let brightnessWrite = Promise.resolve()
         if (ch) {
-          sendNow(cmd.bright(running && dynamicBrightness ? 100 : Number($('bright').value)))
+          brightnessWrite = sendNow(
+            cmd.bright(running && dynamicBrightness ? 100 : Number($('bright').value)),
+            shuttingDown && !running,
+          )
           if (!running) brightnessRestorePending = false
         }
         window.api.state({
@@ -889,6 +913,7 @@
           connected: !!ch,
           running: ambilightRunning,
         })
+        return brightnessWrite
       },
     }
     $('micOn').onclick = () => {
@@ -1114,7 +1139,7 @@
     }
 
     function scheduleAutomaticReconnect() {
-      if (!$('autoConnect').checked || automaticReconnectTimer) return
+      if (shuttingDown || !$('autoConnect').checked || automaticReconnectTimer) return
 
       // Keep trying while the option is on (the lamp may simply be off or out of range), backing off to 30 s.
       const delay = Math.min(AUTO_RECONNECT_MAX_DELAY, AUTO_RECONNECT_BASE_DELAY * (2 ** Math.min(automaticReconnectAttempts, 5)))
@@ -1160,20 +1185,35 @@
     }
     let connecting = false
     async function connect(options = {}) {
-      if (connecting || ch) return !!ch
+      if (shuttingDown || connecting || ch) return !!ch
       connecting = true
       const reconnecting = !!dev
       try {
         if (!await isBluetoothAvailable()) return false
+        if (shuttingDown) return false
         if (!dev) {
           if (!options.auto) window.api.manualPick()
           dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICE] })
+          if (shuttingDown) return false
           watchDeviceDisconnect(dev)
           rememberDevice(dev)
         }
         setConnectionStatus('connection.connecting')
-        const svc = await (await dev.gatt.connect()).getPrimaryService(SERVICE)
+        const server = await dev.gatt.connect()
+        if (shuttingDown) {
+          server.disconnect()
+          return false
+        }
+        const svc = await server.getPrimaryService(SERVICE)
+        if (shuttingDown) {
+          server.disconnect()
+          return false
+        }
         const characteristic = await svc.getCharacteristic(CHAR)
+        if (shuttingDown) {
+          server.disconnect()
+          return false
+        }
         // The lamp can drop while the services are still being discovered.
         if (!dev.gatt.connected) throw new Error('GATT server disconnected')
         ch = characteristic
@@ -1188,6 +1228,10 @@
         manualDisconnectRequested = false
         return true
       } catch (e) {
+        if (shuttingDown) {
+          if (dev && dev.gatt.connected) dev.gatt.disconnect()
+          return false
+        }
         let bluetoothOff = false
         try {
           bluetoothOff = navigator.bluetooth
@@ -1213,7 +1257,7 @@
       }
     }
     async function connectToLastDevice(appLaunch = false) {
-      if (automaticConnectPending || ch || (!$('autoConnect').checked && !$('autoTurnOn').checked)) return
+      if (shuttingDown || automaticConnectPending || ch || (!$('autoConnect').checked && !$('autoTurnOn').checked)) return
       if (!navigator.bluetooth) {
         setConnectionStatus('connection.noBluetooth')
         return
@@ -1248,6 +1292,7 @@
         // Bluetooth chooser itself and pick the lamp that was chosen last time, without showing a window.
         setConnectionStatus('connection.connecting')
         const result = await window.api.autoConnect()
+        if (shuttingDown) return
         if (!result.attempted) {
           setConnectionStatus('connection.autoConnectNoDevice')
           return
@@ -1359,4 +1404,13 @@
       timers.forEach((timer) => timer.refresh())
     })
     if ($('autoConnect').checked || $('autoTurnOn').checked) connectToLastDevice(true)
+    window.api.onAppShutdown(async () => {
+      try {
+        await window.lampControl.shutdown()
+      } catch (error) {
+        console.error('Could not shut down the lamp connection cleanly.', error)
+      } finally {
+        window.api.appShutdownComplete()
+      }
+    })
     

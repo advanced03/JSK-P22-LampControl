@@ -88,6 +88,12 @@ contextBridge.exposeInMainWorld('api', {
   onTrayPower(callback) {
     return subscribe('tray-power', (_event, enabled) => callback(enabled))
   },
+  onAppShutdown(callback) {
+    return subscribe('app-shutdown', () => callback())
+  },
+  appShutdownComplete() {
+    ipcRenderer.send('app-shutdown-complete')
+  },
   autoConnect() {
     return ipcRenderer.invoke('auto-connect')
   },

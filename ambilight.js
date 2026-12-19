@@ -3,6 +3,31 @@ const $ = id => document.getElementById(`ambi-${id}`);
 const i18n = window.i18n;
 const core = window.AmbiCore;
 const t = (key, values) => i18n.t(`ambi.${key}`, values);
+const MAIN_BRIGHTNESS_KEY = 'lamp-brightness';
+
+function loadMainBrightness() {
+  try {
+    const saved = localStorage.getItem(MAIN_BRIGHTNESS_KEY);
+    if (saved === null || saved.trim() === '') {
+      return null;
+    }
+    const value = Number(saved);
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null;
+  } catch (error) {
+    console.warn('Could not read saved lamp brightness.', error);
+    return null;
+  }
+}
+
+function saveMainBrightness(value) {
+  try {
+    localStorage.setItem(MAIN_BRIGHTNESS_KEY, String(value));
+  } catch (error) {
+    console.error('Could not save lamp brightness.', error);
+  }
+}
+
+let savedMainBrightness = loadMainBrightness();
 const STATE = Object.freeze({
   IDLE: 'IDLE',
   STARTING: 'STARTING',
@@ -173,7 +198,11 @@ function bindSettings() {
   });
   const mainSlider = document.getElementById('bright');
   if (mainSlider) {
-    mainSlider.addEventListener('input', () => showMainBrightness(mainSlider.value));
+    mainSlider.addEventListener('input', () => {
+      showMainBrightness(mainSlider.value);
+      savedMainBrightness = Math.max(0, Math.min(100, Math.round(Number(mainSlider.value) || 0)));
+      saveMainBrightness(savedMainBrightness);
+    });
   }
   const settingIds = [
     'bars', 'dynamicBrightness',
@@ -567,7 +596,7 @@ function stopStreamHealthCheck() {
 function stopSync() {
   stopStreamHealthCheck();
   if (!isSyncActive() && !isStarting()) {
-    return;
+    return Promise.resolve();
   }
 
   startGeneration++;
@@ -577,17 +606,18 @@ function stopSync() {
   stopCapture();
   $('start').textContent = t('button.startSync');
   $('start').disabled = !window.lampControl.connected;
-  window.lampControl.setAmbilightRunning(false);
+  return window.lampControl.setAmbilightRunning(false);
 }
 
 window.ambilight = {
   stop() {
     resumeAfterReconnect = false;
     if (!isSyncActive() && !isStarting()) {
-      return;
+      return Promise.resolve();
     }
-    stopSync();
+    const stopping = stopSync();
     setStatus('status.stopped');
+    return stopping;
   },
   getState() {
     return state;
@@ -732,6 +762,9 @@ function updateConnection(connected, status) {
   $('start').disabled = !connected;
   $('mainBrightness').disabled = !connected;
   if (connected) {
+    if (justConnected && savedMainBrightness !== null) {
+      window.lampControl.setBrightness(savedMainBrightness);
+    }
     showMainBrightness(window.lampControl.brightness);
   }
   if (!connected) {

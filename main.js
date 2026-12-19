@@ -159,6 +159,9 @@ function fluent(material, extra) {
 let tray = null
 let trayOn = false
 let quitting = false
+let shutdownRequested = false
+let shutdownReady = false
+let shutdownTimer = null
 let appState = { status: 'Not connected', running: false, connected: false }
 let trayLabels = {
   open: 'Open app',
@@ -232,10 +235,6 @@ function buildTray() {
   ]))
 }
 
-app.on('before-quit', () => {
-  quitting = true
-})
-
 // The lamp chosen last time, remembered across restarts so auto-reconnect can pick it without a window.
 const lastLampFile = () => path.join(app.getPath('userData'), 'last-lamp.json')
 function loadLastLamp() {
@@ -263,6 +262,70 @@ let selectedDisplay = ''
 // Set when a silent reconnect gave up; a chooser that still shows up afterwards belongs to that dead request
 // and is cancelled instead of popping up a window, until a real Connect click asks for one again.
 let staleAutoRequest = false
+
+function finishGracefulShutdown() {
+  if (shutdownReady) return
+  shutdownReady = true
+  clearTimeout(shutdownTimer)
+  shutdownTimer = null
+  app.quit()
+}
+
+function cancelPendingBluetoothSelection() {
+  if (pickCb) {
+    pickCb('')
+    pickCb = null
+  }
+  if (picker && !picker.isDestroyed()) picker.close()
+  if (autoPick) {
+    clearTimeout(autoPick.timer)
+    if (autoPick.callback) autoPick.callback('')
+    autoPick = null
+  }
+}
+
+function requestRendererShutdown() {
+  if (shutdownRequested) return
+  shutdownRequested = true
+  shutdownTimer = setTimeout(finishGracefulShutdown, 5000)
+  cancelPendingBluetoothSelection()
+
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
+    finishGracefulShutdown()
+    return
+  }
+
+  const notifyRenderer = () => {
+    if (shutdownReady) return
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
+      finishGracefulShutdown()
+      return
+    }
+    try {
+      win.webContents.send('app-shutdown')
+    } catch (error) {
+      console.warn('Could not notify the renderer to shut down cleanly.', error)
+      finishGracefulShutdown()
+    }
+  }
+
+  if (win.webContents.isLoading()) {
+    win.webContents.once('did-finish-load', notifyRenderer)
+  } else {
+    notifyRenderer()
+  }
+}
+
+app.on('before-quit', (event) => {
+  quitting = true
+  if (shutdownReady) return
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
+    shutdownReady = true
+    return
+  }
+  event.preventDefault()
+  requestRendererShutdown()
+})
 
 function sendDevices() {
   if (!picker) return
@@ -315,6 +378,9 @@ function createWindow() {
     if (trayOn && !quitting) {
       event.preventDefault()
       win.hide()
+    } else if (!shutdownReady) {
+      event.preventDefault()
+      app.quit()
     }
   })
   win.on('closed', () => {
@@ -515,6 +581,10 @@ app.whenReady().then(() => {
     if (!fromMainWindow(event)) return
     staleAutoRequest = false
   })
+  ipcMain.on('app-shutdown-complete', (event) => {
+    if (!fromMainWindow(event) || !shutdownRequested) return
+    finishGracefulShutdown()
+  })
 
   createWindow()
 
@@ -533,3 +603,12 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => app.quit())
+app.on('will-quit', () => {
+  clearTimeout(shutdownTimer)
+  shutdownTimer = null
+  cancelPendingBluetoothSelection()
+  if (tray) {
+    tray.destroy()
+    tray = null
+  }
+})

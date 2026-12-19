@@ -59,11 +59,13 @@ Ambilight settings let you:
 - Smoothing averages out fast flicker (flashes, strobing, quickly changing scenes) instead of passing it on. A real scene
   change is recognized after a short confirmation time and then glides over smoothly. Higher values wait longer and glide
   slower; 0 sends the raw color.
-- Brightness follows the main brightness setting by default. Turn on **Dynamic brightness** to enable minimum and maximum
-  limits; the minimum defaults to 15% and cannot exceed the maximum. While dynamic brightness is on, Ambilight raises the
-  lamp's hardware brightness to 100% and restores the main setting when sync stops.
+- Brightness follows and remembers the main brightness setting by default. Turn on **Dynamic brightness** to enable
+  minimum and maximum limits; the minimum defaults to 15% and cannot exceed the maximum. While dynamic brightness is on,
+  Ambilight raises the lamp's hardware brightness to 100% and restores the main setting when sync stops.
 - Change the language and optionally enable system-tray mode in Settings. With tray mode enabled, closing the window
   hides the app; use the tray menu to reopen it, disconnect, or quit.
+- Quitting the app stops Ambilight, restores the main brightness when possible, disconnects from the lamp, and removes
+  the tray icon. A short timeout prevents a stalled device from blocking shutdown.
 - Only one copy of the app can run at a time; starting a second one brings the first to the front.
 - Automatic reconnect keeps retrying (backing off to 30 seconds) while the lamp is out of reach. The app remembers the
   last lamp itself, so reconnecting works after a restart without showing the device picker.
