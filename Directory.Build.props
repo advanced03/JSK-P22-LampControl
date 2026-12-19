@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <!-- One place for the target framework: .NET 11 (STS, supported until 14 Nov 2028).
+         To check on another SDK: dotnet test -p:LampTargetFramework=net10.0 -->
+    <LampTargetFramework Condition="'$(LampTargetFramework)' == ''">net11.0</LampTargetFramework>
+    <TargetFramework>$(LampTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>

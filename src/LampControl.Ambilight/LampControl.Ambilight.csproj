@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>LampControl.Ambilight</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LampControl.Domain\LampControl.Domain.csproj" />
+  </ItemGroup>
+</Project>

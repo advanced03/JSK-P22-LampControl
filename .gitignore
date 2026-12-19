@@ -1,2 +1,16 @@
-node_modules/
+# build output
+bin/
+obj/
 dist/
+TestResults/
+*.user
+*.suo
+.vs/
+
+# python (tools/ambilight-sim)
+__pycache__/
+*.pyc
+
+# OS / editor noise
+Thumbs.db
+.DS_Store
